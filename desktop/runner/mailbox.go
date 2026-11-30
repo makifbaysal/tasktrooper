@@ -36,6 +36,10 @@ const (
 
 	mailboxRequestTimeout = 30 * time.Second
 	postAttempts          = 4
+
+	// endedSessionGrace bounds the last posts of a call whose session is
+	// over: the reconnect waits for them, so they get one short try.
+	endedSessionGrace = 5 * time.Second
 )
 
 // errCallGone is the control plane saying it no longer wants this answer.
@@ -234,7 +238,7 @@ func serveMailboxCall(ctx context.Context, client *mailboxClient, handler http.H
 
 	w := newMailboxWriter(callCtx, client, c.ID, cancel)
 	handler.ServeHTTP(w, req)
-	w.finish()
+	w.finish(ctx)
 }
 
 func endBody(msg string) []byte {
@@ -251,6 +255,7 @@ type mailboxWriter struct {
 	client *mailboxClient
 	id     string
 	cancel context.CancelFunc
+	post   func(ctx context.Context, path string, body []byte) ([]byte, error)
 
 	header http.Header
 
@@ -271,7 +276,7 @@ type mailboxWriter struct {
 
 func newMailboxWriter(ctx context.Context, client *mailboxClient, id string, cancel context.CancelFunc) *mailboxWriter {
 	w := &mailboxWriter{
-		ctx: ctx, client: client, id: id, cancel: cancel,
+		ctx: ctx, client: client, id: id, cancel: cancel, post: client.postRetried,
 		header:   http.Header{},
 		lastPost: time.Now(),
 		kick:     make(chan struct{}, 1),
@@ -353,7 +358,7 @@ func (w *mailboxWriter) send(final bool) error {
 
 	if needHead {
 		head, _ := json.Marshal(map[string]any{"status": status, "header": header})
-		if _, err := w.client.postRetried(w.ctx, mailboxCallsPath+w.id+"/head", head); err != nil {
+		if _, err := w.post(w.ctx, mailboxCallsPath+w.id+"/head", head); err != nil {
 			w.requeue(chunk)
 			return err
 		}
@@ -368,7 +373,7 @@ func (w *mailboxWriter) send(final bool) error {
 	if len(chunk) == 0 && final {
 		return nil
 	}
-	if _, err := w.client.postRetried(w.ctx, mailboxCallsPath+w.id+"/body?seq="+strconv.Itoa(seq), chunk); err != nil {
+	if _, err := w.post(w.ctx, mailboxCallsPath+w.id+"/body?seq="+strconv.Itoa(seq), chunk); err != nil {
 		w.requeue(chunk)
 		return err
 	}
@@ -403,7 +408,9 @@ func (w *mailboxWriter) markFailed(err error) {
 }
 
 // finish posts what is left and ends the call. The handler has returned.
-func (w *mailboxWriter) finish() {
+// session is the connection the call came in on: once that is over, a control
+// plane that does not answer must not hold up the reconnect with retries.
+func (w *mailboxWriter) finish(session context.Context) {
 	close(w.stop)
 	<-w.done
 	w.WriteHeader(http.StatusOK)
@@ -418,6 +425,17 @@ func (w *mailboxWriter) finish() {
 	// a context of its own.
 	tail, cancel := context.WithTimeout(context.WithoutCancel(w.ctx), 2*mailboxRequestTimeout)
 	defer cancel()
+	stopGrace := context.AfterFunc(session, func() {
+		select {
+		case <-time.After(endedSessionGrace):
+			cancel()
+		case <-tail.Done():
+		}
+	})
+	defer stopGrace()
+	if session.Err() != nil {
+		w.post = w.client.postOK
+	}
 	w.ctx = tail
 	if err := w.send(true); err != nil {
 		if !errors.Is(err, errCallGone) {
@@ -425,7 +443,7 @@ func (w *mailboxWriter) finish() {
 		}
 		return
 	}
-	if _, err := w.client.postRetried(tail, mailboxCallsPath+w.id+"/end", []byte("{}")); err != nil && !errors.Is(err, errCallGone) {
+	if _, err := w.post(tail, mailboxCallsPath+w.id+"/end", []byte("{}")); err != nil && !errors.Is(err, errCallGone) {
 		log.Warn().Err(err).Str("call", w.id).Msg("ending a call failed")
 	}
 }
