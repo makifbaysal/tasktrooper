@@ -761,6 +761,21 @@ calls the cloud only to claim the run, to write to the board and to settle it.
   (`desktop/src/main/runner/board-config.ts`), and when the cloud says the member
   has left. The tool policy is always the claim's own; a run goes on under the
   configuration it began with only when the cloud names the same one.
+- **GitHub is read here** (`boardruns/github.go`). The run's own pull request
+  (`get_task_pull_request`) is read with the credential the run's checkout is
+  cloned and pushed with. It stays in this process: no agent process has it in
+  its environment, its arguments or a file, and the person's own login is not
+  used. Reads are conditional (an unchanged answer costs nothing of the rate
+  limit), kept 30 s, and 3 min after 20 of them in one run. One look takes 15 s
+  at most, and a GitHub that did not answer is left alone for 3 min. What cannot
+  be read here goes to the cloud: another task, another host, no credential, a
+  refusal, a part that failed, a record older than 3 min, no pull request, one
+  that is not open. `get_pipeline_status` is the cloud's record; its last answer
+  about the run's own task stands while the checks on GitHub are unchanged, 5 min
+  at most, and "no pipeline" is never kept. Nothing read before a write ended is
+  kept after it. An open pull request of the run's branch is not ensured again.
+  None of it decides anything: a merge, a done stamp, a verdict and the pull
+  request on the record are the cloud's, which asks GitHub itself.
 - **Only with a `data_dir`**, and only for a runner that polls `local.next`.
   `board_runs` in `GET /exec/health` says so.
 
@@ -781,6 +796,9 @@ people needs it:
 |---|---|
 | `application/localrun` | offers, claims, the grant, the HTTP service and its store; only the wire types, the configuration parts and the reads stay |
 | `application/board` | run queue, slots, run offers, stage gates, roster, the pull request calls of the server, its resume sweep, and what reads a configuration from the database (`GatherLocal`); `SetMemberResolution` takes only the people reader |
+| `adapter/vcs/github` | tracing on the HTTP client, the pull request of a branch; `WithClient` and the conditional client are the same |
+| `application/board` (`taskpr.go`) | the repository record names the GitHub repository only where there is no git; with one, the local edition resolves it as it always did |
+| `platform/executor/boardruns` (GitHub reads) | the tests that need the server: a run's calls counted, and a computer that says otherwise for each decision |
 | `adapter/runner` | call signing, settings, capabilities per tenant (one member here) |
 | `adapter/executorremote` | one-shot model calls, the shared slots |
 | `adapter/cli/*/remote*.go` | nothing; `remote_shared_slots.go` is there with no store behind it |

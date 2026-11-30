@@ -56,7 +56,7 @@ func doJSONAt(ctx context.Context, base, token, method, path string, body any, o
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := httpClient.Do(req)
+	resp, err := clientFrom(ctx).Do(req)
 	if err != nil {
 		return err
 	}

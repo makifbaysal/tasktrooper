@@ -207,7 +207,7 @@ func (a *PRAPI) PullRequestDiff(ctx context.Context, token, owner, repo string, 
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github.v3.diff")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	resp, err := httpClient.Do(req)
+	resp, err := clientFrom(ctx).Do(req)
 	if err != nil {
 		return "", false, err
 	}
