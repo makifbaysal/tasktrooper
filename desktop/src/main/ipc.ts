@@ -10,6 +10,7 @@ import {
   type RemoteAccessConfigureRequest,
   type RemoteAccessNgrokConnectRequest,
 } from "../ipc/channels.js";
+import type { ReflectionPairing } from "./config/reflection-consent.js";
 import type {
   HostOverrides,
   HostPreferences,
@@ -27,6 +28,7 @@ import type {
   LogLine,
   PreflightReport,
   McpServersState,
+  ReflectionConsentState,
   ProviderKeysState,
   RemoteAccessState,
   RemoteBinaryDetection,
@@ -133,6 +135,15 @@ export interface IpcServices {
   accountMcpConsent(request: McpServerSetRequest): McpServerConsent | null;
   /** The native "Add the MCP server …?" dialog; true when the person agreed. */
   confirmMcpServer(consent: McpServerConsent): Promise<boolean>;
+  /** Whether the person of this pairing accepted reflection on this computer. */
+  accountReflectionState(): ReflectionConsentState;
+  /** Whose yes it would be, read before the dialog asks for it; null when not paired. */
+  accountReflectionPairing(): ReflectionPairing | null;
+  /** Throws when the computer was paired anew while the person was asked. */
+  accountReflectionAccept(asked: ReflectionPairing): void;
+  accountReflectionWithdraw(): void;
+  /** The native dialog that asks for it; true when the person agreed. */
+  confirmReflection(): Promise<boolean>;
 
   voiceCapabilities(): Promise<VoiceCapabilities>;
   voiceListenStart(lang: VoiceLanguage): { id: string };
@@ -410,6 +421,40 @@ export function registerIpc(services: IpcServices, guard: SenderGuard): void {
     const { name } = validateMcpServerRemove(payload);
     accountOnly();
     return services.accountMcpRemove(name);
+  });
+
+  /**
+   * The company's reflection runs on this computer only after the person said
+   * so in a native dialog; the page can ask for it, and can always withdraw.
+   */
+  const reflectionAccountOnly = (): void => {
+    if (services.accountMode() !== "account") throw new Error("Reflection runs in account mode only.");
+  };
+  cloud(CLOUD_CHANNELS.accountReflectionGet, () => {
+    reflectionAccountOnly();
+    return services.accountReflectionState();
+  });
+  let confirmingReflection = false;
+  cloud(CLOUD_CHANNELS.accountReflectionAccept, async () => {
+    reflectionAccountOnly();
+    const state = services.accountReflectionState();
+    if (state.accepted) return state;
+    const asked = services.accountReflectionPairing();
+    if (!asked) throw new Error("This computer is not paired.");
+    if (confirmingReflection) throw new Error("busy");
+    confirmingReflection = true;
+    try {
+      if (!(await services.confirmReflection())) throw new Error("declined");
+    } finally {
+      confirmingReflection = false;
+    }
+    services.accountReflectionAccept(asked);
+    return services.accountReflectionState();
+  });
+  cloud(CLOUD_CHANNELS.accountReflectionWithdraw, () => {
+    reflectionAccountOnly();
+    services.accountReflectionWithdraw();
+    return services.accountReflectionState();
   });
 
   cloud(CLOUD_CHANNELS.runnerSnapshot, () => services.runnerSnapshot());

@@ -70,6 +70,9 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv(fakeExecutorEnv); len(os.Args) == 1 && mode != "" {
 		os.Exit(fakeExecutor(mode))
 	}
+	if cp := os.Getenv(reflectServeEnv); cp != "" {
+		os.Exit(serveReflect(cp))
+	}
 	log.Logger = zerolog.New(testSink).With().Timestamp().Logger()
 
 	r, w, err := os.Pipe()

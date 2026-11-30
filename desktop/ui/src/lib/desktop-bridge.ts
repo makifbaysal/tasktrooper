@@ -472,6 +472,19 @@ export interface DesktopAccountMcpHost {
   remove(name: string): Promise<DesktopMcpServersState>;
 }
 
+/** Bridge 12: the person's own yes to their company's reflection on this computer. */
+export interface DesktopReflectionConsent {
+  paired: boolean;
+  accepted: boolean;
+}
+
+export interface DesktopAccountReflectionHost {
+  get(): Promise<DesktopReflectionConsent>;
+  /** Rejects with "declined" when the person says no in the shell's dialog. */
+  accept(): Promise<DesktopReflectionConsent>;
+  withdraw(): Promise<DesktopReflectionConsent>;
+}
+
 /**
  * What `account.state()` answers, as far as this page reads it — the shell's
  * own answer is a superset. `temporaryLocal`: signed in, but running locally
@@ -825,6 +838,8 @@ export interface TaskTrooperDesktopHost {
     openKeys?(prefill?: DesktopKeysPrefill | DesktopMcpKeysPrefill): Promise<void>;
     /** Bridge 6. Absent in a browser and in older shells. */
     mcp?: DesktopAccountMcpHost;
+    /** Bridge 12. Absent in a browser and in older shells. */
+    reflection?: DesktopAccountReflectionHost;
   };
   /** Absent in a browser, and in a shell older than the Settings update card. */
   updates?: DesktopUpdatesHost;
@@ -859,6 +874,7 @@ export interface TaskTrooperDesktopHost {
    * 9: `voice` — talking to an agent: speech to text and text to speech.
    * 10: `runner.wake()` — the page relays the cloud's wake signal.
    * 11: `runner.wakeListening()` — the page reports it is listening for that signal.
+   * 12: `account.reflection` — the person's yes to reflection on this computer.
    */
   bridgeVersion?: number;
   /**

@@ -844,3 +844,9 @@ export interface VoiceAudioEvent {
   /** English, for the person; set only with `done`. */
   error?: string;
 }
+
+/** Whether the person of this computer's pairing accepted reflection on it. */
+export interface ReflectionConsentState {
+  paired: boolean;
+  accepted: boolean;
+}

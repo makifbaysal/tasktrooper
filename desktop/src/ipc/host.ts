@@ -35,6 +35,7 @@ import type {
   McpServersState,
   NotificationPreferences,
   PreflightReport,
+  ReflectionConsentState,
   RemoteAccessState,
   RemoteBinaryDetection,
   RemoteProvider,
@@ -387,12 +388,24 @@ export interface DesktopAccountMcpHost {
   remove(name: string): Promise<McpServersState>;
 }
 
+/**
+ * Reflection on this computer (bridge 12). `accept()` rejects with "declined"
+ * unless the person agrees in a native dialog, and with "busy" while that is
+ * open; the runner refuses a reflection until they have. Account mode only.
+ */
+export interface DesktopAccountReflectionHost {
+  get(): Promise<ReflectionConsentState>;
+  accept(): Promise<ReflectionConsentState>;
+  withdraw(): Promise<ReflectionConsentState>;
+}
+
 export interface DesktopAccountHost {
   signIn(origin?: string): Promise<void>;
   signOut(): Promise<void>;
   state(): Promise<AccountState>;
   openKeys(prefill?: KeysWindowPrefill): Promise<void>;
   mcp: DesktopAccountMcpHost;
+  reflection: DesktopAccountReflectionHost;
 }
 
 /**
@@ -430,8 +443,9 @@ export interface DesktopHost {
    * 9: `voice` — talking to an agent: speech to text and text to speech.
    * 10: `runner.wake()` — the page relays the cloud's wake signal.
    * 11: `runner.wakeListening()` — the page reports it is listening for that signal.
+   * 12: `account.reflection` — the person's yes to reflection on this computer.
    */
-  bridgeVersion: 11;
+  bridgeVersion: 12;
   /** Which world this page is in, read synchronously before the first render. */
   mode: AccountMode;
   account: DesktopAccountHost;
