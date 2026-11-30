@@ -869,7 +869,7 @@ func (s *Service) stampIndexCommit(ctx context.Context, index *domain.WorkspaceI
 }
 
 func GitHeadSHA(root string) string {
-	out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
+	out, err := OutputIn(root, exec.Command("git", "rev-parse", "HEAD"))
 	if err != nil {
 		return ""
 	}

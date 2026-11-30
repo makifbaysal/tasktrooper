@@ -3,6 +3,7 @@ package indexer
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -13,6 +14,18 @@ const gitQueryTimeout = 3 * time.Minute
 // Without it, status refreshes the index under index.lock and can make the
 // pull that runs beside an index pass fail.
 const noOptionalLocks = "--no-optional-locks"
+
+// core.fsmonitor may name a program, and status starts whatever a checkout's
+// own config names. -c also reaches the submodules status walks into.
+const noFSMonitor = "core.fsmonitor=false"
+
+// gitLocationEnv point git at a repository, index or diff program other than
+// the checkout's own; a parent started from a git hook carries them.
+var gitLocationEnv = map[string]bool{
+	"GIT_DIR": true, "GIT_WORK_TREE": true, "GIT_COMMON_DIR": true, "GIT_INDEX_FILE": true,
+	"GIT_OBJECT_DIRECTORY": true, "GIT_ALTERNATE_OBJECT_DIRECTORIES": true, "GIT_NAMESPACE": true,
+	"GIT_PREFIX": true, "GIT_EXTERNAL_DIFF": true, "GIT_CONFIG_PARAMETERS": true,
+}
 
 type gitTreeState struct {
 	head  string
@@ -25,15 +38,15 @@ type gitTreeState struct {
 func readGitTreeState(ctx context.Context, root string) (gitTreeState, bool) {
 	ctx, cancel := context.WithTimeout(ctx, gitQueryTimeout)
 	defer cancel()
-	prefix, err := outputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "rev-parse", "--show-prefix"))
+	prefix, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "rev-parse", "--show-prefix"))
 	if err != nil || strings.TrimSpace(string(prefix)) != "" {
 		return gitTreeState{}, false
 	}
-	head, err := outputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "rev-parse", "--verify", "HEAD"))
+	head, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "rev-parse", "--verify", "HEAD"))
 	if err != nil {
 		return gitTreeState{}, false
 	}
-	status, err := outputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"))
+	status, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"))
 	if err != nil {
 		return gitTreeState{}, false
 	}
@@ -48,16 +61,16 @@ func readGitTreeState(ctx context.Context, root string) (gitTreeState, bool) {
 // commit since. Every other path in paths is a regular file git tracks, that
 // is clean in state and has the same blob at since and at state.head.
 func gitSuspects(ctx context.Context, root, since string, state gitTreeState, paths []string) (map[string]struct{}, bool) {
-	if !isFullSHA(since) || state.head == "" {
+	if !IsFullSHA(since) || !IsFullSHA(state.head) {
 		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, gitQueryTimeout)
 	defer cancel()
-	diff, err := outputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "diff", "--name-only", "-z", "--no-renames", since, state.head, "--"))
+	diff, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--no-renames", "--end-of-options", since, state.head, "--"))
 	if err != nil {
 		return nil, false
 	}
-	listed, err := outputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "ls-files", "-z", "-s", "-v"))
+	listed, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "ls-files", "-z", "-s", "-v"))
 	if err != nil {
 		return nil, false
 	}
@@ -84,10 +97,15 @@ func gitSuspects(ctx context.Context, root, since string, state gitTreeState, pa
 	return suspects, true
 }
 
-// outputIn starts git in root rather than naming root in its arguments: every
-// query above is a fixed command.
-func outputIn(root string, cmd *exec.Cmd) ([]byte, error) {
+// OutputIn starts git in root rather than naming root in its arguments, so a
+// query is a fixed command, and lets nothing in this process's environment
+// point it elsewhere.
+func OutputIn(root string, cmd *exec.Cmd) ([]byte, error) {
 	cmd.Dir = root
+	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return gitLocationEnv[strings.ToUpper(name)]
+	})
 	return cmd.Output()
 }
 
@@ -151,7 +169,7 @@ func splitNulFields(out []byte) []string {
 	return strings.Split(s, "\x00")
 }
 
-func isFullSHA(sha string) bool {
+func IsFullSHA(sha string) bool {
 	if len(sha) != 40 && len(sha) != 64 {
 		return false
 	}

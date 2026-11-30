@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -68,5 +69,53 @@ func TestGitTreeStateInWorktreeLinkAndUnusualPath(t *testing.T) {
 		require.Len(t, state.head, 40)
 		_, ok = worktreeFingerprint(context.Background(), root)
 		require.True(t, ok, root)
+	}
+}
+
+func TestGitQueriesStartNoProgramTheCheckoutNamesAndIgnoreTheParentsRepository(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("the marker program is a shell script")
+	}
+	base := t.TempDir()
+	repo, other := filepath.Join(base, "repo ü"), filepath.Join(base, "other")
+	marker := filepath.Join(base, "started")
+	git := func(dir string, args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.email=t@t", "-c", "user.name=t"}, args...)...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	for _, dir := range []string{repo, other} {
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		git(dir, "init", "-q")
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "a.go"), []byte("package "+filepath.Base(dir)), 0o644))
+		git(dir, "add", ".")
+		git(dir, "commit", "-qm", filepath.Base(dir))
+	}
+	want := GitHeadSHA(repo)
+	program := filepath.Join(base, "program")
+	require.NoError(t, os.WriteFile(program, []byte("#!/bin/sh\n: > '"+marker+"'\n"), 0o755))
+	for _, key := range []string{"core.fsmonitor", "diff.external", "diff.x.textconv"} {
+		git(repo, "config", key, program)
+	}
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	t.Setenv("GIT_EXTERNAL_DIFF", program)
+
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "b.go"), []byte("package b"), 0o644))
+	state, ok := readGitTreeState(context.Background(), repo)
+	require.True(t, ok)
+	require.Equal(t, want, state.head)
+	require.Equal(t, []string{"b.go"}, state.dirty)
+	suspects, ok := gitSuspects(context.Background(), repo, want, state, []string{"a.go", "b.go"})
+	require.True(t, ok)
+	require.Equal(t, map[string]struct{}{"b.go": {}}, suspects)
+	require.NoFileExists(t, marker)
+
+	for _, since := range []string{"--output=x", "HEAD", want[:12]} {
+		_, ok = gitSuspects(context.Background(), repo, since, state, nil)
+		require.False(t, ok, since)
 	}
 }

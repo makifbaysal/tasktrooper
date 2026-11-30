@@ -2,6 +2,7 @@ package code
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"sort"
 	"strings"
@@ -18,6 +19,9 @@ import (
 // still count as stale (their index rows are filtered out) but are not
 // parsed, so a huge unindexed delta degrades to grep-visibility only.
 const maxOverlayParseFiles = 64
+
+// A checkout's own config may name a program for git to start here.
+const noFSMonitor = "core.fsmonitor=false"
 
 // workspaceOverlay makes unpushed/unindexed edits visible to index-backed
 // tools at query time, without embedding anything: stale index rows are
@@ -82,7 +86,10 @@ func buildOverlay(ctx context.Context, kit *ToolKit, idx domain.WorkspaceIndex) 
 func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error) {
 	var paths []string
 	if baseSHA != "" {
-		out, err := exec.CommandContext(ctx, "git", "-C", root, "diff", "--name-status", "--no-renames", "-z", baseSHA).Output()
+		if !indexer.IsFullSHA(baseSHA) {
+			return nil, fmt.Errorf("index commit %q is not an object id", baseSHA)
+		}
+		out, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "--no-renames", "-z", "--end-of-options", baseSHA, "--"))
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +97,7 @@ func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error
 		for i := 0; i+1 < len(fields); i += 2 {
 			paths = append(paths, fields[i+1])
 		}
-		untracked, err := exec.CommandContext(ctx, "git", "-C", root, "ls-files", "--others", "--exclude-standard", "-z").Output()
+		untracked, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "ls-files", "--others", "--exclude-standard", "-z"))
 		if err != nil {
 			return nil, err
 		}
@@ -98,7 +105,7 @@ func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error
 		return paths, nil
 	}
 
-	out, err := exec.CommandContext(ctx, "git", "-C", root, "status", "--porcelain", "--no-renames", "-z").Output()
+	out, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "status", "--porcelain", "--no-renames", "-z"))
 	if err != nil {
 		return nil, err
 	}
