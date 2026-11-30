@@ -89,7 +89,7 @@ func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error
 		if !indexer.IsFullSHA(baseSHA) {
 			return nil, fmt.Errorf("index commit %q is not an object id", baseSHA)
 		}
-		out, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "--no-renames", "-z", "--end-of-options", baseSHA, "--"))
+		out, err := indexer.WorktreeOutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "diff", "--ignore-submodules=dirty", "--no-ext-diff", "--no-textconv", "--name-status", "--no-renames", "-z", "--end-of-options", baseSHA, "--"))
 		if err != nil {
 			return nil, err
 		}
@@ -105,7 +105,7 @@ func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error
 		return paths, nil
 	}
 
-	out, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "status", "--porcelain", "--no-renames", "-z"))
+	out, err := indexer.WorktreeOutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "status", "--ignore-submodules=dirty", "--porcelain", "--no-renames", "-z"))
 	if err != nil {
 		return nil, err
 	}

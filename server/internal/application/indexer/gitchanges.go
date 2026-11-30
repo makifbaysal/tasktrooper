@@ -16,7 +16,7 @@ const gitQueryTimeout = 3 * time.Minute
 const noOptionalLocks = "--no-optional-locks"
 
 // core.fsmonitor may name a program, and status starts whatever a checkout's
-// own config names. -c also reaches the submodules status walks into.
+// own config names.
 const noFSMonitor = "core.fsmonitor=false"
 
 // gitLocationEnv point git at a repository, index or diff program other than
@@ -46,7 +46,7 @@ func readGitTreeState(ctx context.Context, root string) (gitTreeState, bool) {
 	if err != nil {
 		return gitTreeState{}, false
 	}
-	status, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"))
+	status, err := WorktreeOutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "status", "--ignore-submodules=dirty", "--porcelain", "-z", "--untracked-files=all", "--no-renames"))
 	if err != nil {
 		return gitTreeState{}, false
 	}
