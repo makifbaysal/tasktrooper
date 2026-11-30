@@ -43,6 +43,7 @@ import {
   AgentStreamError,
   countAssistantMessages,
   sendSessionMessageWithRecovery,
+  type SessionSnapshot,
   type StreamProgress,
 } from "@/lib/sessionSend";
 import { keepEqual, keepRows } from "@/lib/stableState";
@@ -317,7 +318,17 @@ export function AgentChatPage() {
 
   const hasActiveRun = sessionRuns.some((run) => isActiveRunStatus(run.status));
   const busy = sending || hasActiveRun;
-  const shouldPollSession = !!activeSessionId && (sending || hasActiveRun);
+  // A send polls the session itself (onSnapshot below); this is for a run
+  // nobody here is streaming.
+  const shouldPollSession = !!activeSessionId && hasActiveRun && !sending;
+
+  const applySnapshot = useCallback((id: string, snapshot: SessionSnapshot) => {
+    if (activeSessionIdRef.current !== id) return;
+    setMessages((current) => mergeServerMessages(snapshot.messages, current));
+    setActions((prev) => keepEqual(prev, snapshot.actions));
+    setSessionRuns((prev) => keepRows(prev, snapshot.runs, sessionRunKey));
+    setRunsLoadedFor(id);
+  }, []);
 
   const pollSession = useCallback(async () => {
     if (!activeSessionId) return;
@@ -326,17 +337,18 @@ export function AgentChatPage() {
         api.getSession(activeSessionId),
         api.sessionActivity(activeSessionId),
       ]);
-      setMessages((current) => mergeServerMessages(sessionData.messages ?? [], current));
-      setActions((prev) => keepEqual(prev, sessionData.actions ?? []));
-      setSessionRuns((prev) => keepRows(prev, activity.runs ?? [], sessionRunKey));
-      setRunsLoadedFor(activeSessionId);
+      applySnapshot(activeSessionId, {
+        messages: sessionData.messages ?? [],
+        actions: sessionData.actions ?? [],
+        runs: activity.runs ?? [],
+      });
     } catch {
       /* retry on next tick */
     }
-  }, [activeSessionId]);
+  }, [activeSessionId, applySnapshot]);
 
   usePolling(pollSession, ACTIVE_POLL_MS, shouldPollSession);
-  usePolling(loadSessionActivity, IDLE_POLL_MS, !!activeSessionId && !shouldPollSession);
+  usePolling(loadSessionActivity, IDLE_POLL_MS, !!activeSessionId && !shouldPollSession && !sending);
 
   const selectSession = (id: string) => {
     setActiveSessionId(id);
@@ -446,6 +458,7 @@ export function AgentChatPage() {
         mentions,
         voice: options.voice,
         signal: abort.signal,
+        onSnapshot: (snapshot) => applySnapshot(sessionAtSend, snapshot),
         onProgress: (progress) => {
           if (!stillHere()) return;
           if (options.voice) {
