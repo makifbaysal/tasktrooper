@@ -173,6 +173,10 @@ jobs:
             [ -e "$app/$f" ] || { echo "::error title=Missing from the bundle::$f"; exit 1; }
           done
           lipo -archs "$app/Contents/Resources/bin/agent-server"
+          for f in "$app"/Contents/Resources/bin/*; do
+            above="$(vtool -show-build "$f" | awk '$1 == "minos" && $2 + 0 > 13 { print $2 }')"
+            [ -z "$above" ] || { echo "::error title=Needs a newer macOS than 13::$f: $above"; exit 1; }
+          done
           if [ "${{ steps.sign.outputs.signed }}" = "true" ] && [ -n "${{ steps.sign.outputs.apikey }}" ]; then
             xcrun stapler validate "$app"
             spctl --assess -t exec -vv "$app"
