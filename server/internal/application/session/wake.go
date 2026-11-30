@@ -197,7 +197,7 @@ func (w *WakeSweeper) fire(ctx context.Context, sessionID uuid.UUID, ended []end
 		}()
 		runCtx := context.WithoutCancel(ctx)
 		content := wakeUpdateKey.Render(wakeUpdateInput{Items: items})
-		if _, err := s.store.AppendMessage(runCtx, sessionID, domain.RoleUser, content, nil, nil); err != nil {
+		if _, err := s.store.AppendHiddenMessage(runCtx, sessionID, domain.RoleUser, content); err != nil {
 			log.Warn().Err(err).Str("session_id", sessionID.String()).Msg("session wake: appending the update failed")
 			return
 		}

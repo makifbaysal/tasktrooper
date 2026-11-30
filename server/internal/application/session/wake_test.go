@@ -81,7 +81,7 @@ type wakeSessionStore struct {
 	appended chan string
 }
 
-func (s *wakeSessionStore) AppendMessage(_ context.Context, _ uuid.UUID, _ domain.Role, content string, _, _ []byte) (domain.SessionMessage, error) {
+func (s *wakeSessionStore) AppendHiddenMessage(_ context.Context, _ uuid.UUID, _ domain.Role, content string) (domain.SessionMessage, error) {
 	s.appended <- content
 	return domain.SessionMessage{}, nil
 }

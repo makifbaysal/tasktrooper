@@ -78,6 +78,8 @@ type SessionMessage struct {
 	ToolCalls     json.RawMessage       `json:"tool_calls,omitempty"`
 	Clarification *ClarificationRequest `json:"clarification,omitempty"`
 	CreatedAt     time.Time             `json:"created_at"`
+	// Hidden messages are part of what the model reads but are never sent to a client.
+	Hidden bool `json:"-"`
 	// Attachments are the binary files sent with this message, enriched on the
 	// history read path. The image ones also reach the model as multimodal
 	// content; documents ride the transcript only.

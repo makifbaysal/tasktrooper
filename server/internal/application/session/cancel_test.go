@@ -75,6 +75,10 @@ func (s *cancelSessionStore) AppendMessage(
 	return msg, nil
 }
 
+func (s *cancelSessionStore) AppendHiddenMessage(context.Context, uuid.UUID, domain.Role, string) (domain.SessionMessage, error) {
+	return domain.SessionMessage{}, nil
+}
+
 func (s *cancelSessionStore) messages() []domain.SessionMessage {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SessionMessage } from "@/api";
 import {
-  backgroundUpdateSummary,
-  isBackgroundUpdateMessage,
   keepMessages,
   mergeServerMessages,
   sessionRunKey,
@@ -72,16 +70,5 @@ describe("sessionRunKey", () => {
     const done = { ...run, status: "completed", completed_at: "2026-09-17T10:05:00Z" };
     expect(sessionRunKey(run)).toBe(sessionRunKey({ ...run }));
     expect(sessionRunKey(run)).not.toBe(sessionRunKey(done));
-  });
-});
-
-describe("background update messages", () => {
-  const content =
-    '**Background update:**\n\n- audience_build "Acme": ready\n\nThis message was sent by the system, not typed by the user: continue.';
-
-  it("recognises the server's follow-up and shows only the finished work", () => {
-    expect(isBackgroundUpdateMessage(content)).toBe(true);
-    expect(isBackgroundUpdateMessage("hello")).toBe(false);
-    expect(backgroundUpdateSummary(content)).toBe('- audience_build "Acme": ready');
   });
 });

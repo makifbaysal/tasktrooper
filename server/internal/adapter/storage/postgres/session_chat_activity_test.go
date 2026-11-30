@@ -12,6 +12,7 @@ import (
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/storage/postgres"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/database"
+	"github.com/makifbaysal/tasktrooper/server/migrations"
 )
 
 // SessionChatActivitySuite covers ListRecentChatMessages, the feed
@@ -154,4 +155,55 @@ func (s *SessionChatActivitySuite) TestOrdersNewestFirstAndRespectsLimit() {
 	s.Require().NoError(err)
 	s.Require().Len(entries, 1)
 	s.Equal(second.ID, entries[0].ID)
+}
+
+const wakeUpdateBody = "**Background update:**\n\n- study_start: ready\n\nThis message was sent by the system, not typed by the user: " +
+	"read the result. Anything that spends model calls still needs the user's yes."
+
+func (s *SessionChatActivitySuite) TestHiddenMessagesKeepTheirMarkAndTheirPlaceInTheHistory() {
+	sess, err := s.store.Create(s.ctx, "chat", "sonnet", "/tmp/hidden-chat", nil, nil, nil)
+	s.Require().NoError(err)
+	_, err = s.store.AppendMessage(s.ctx, sess.ID, domain.RoleUser, "ask", nil, nil)
+	s.Require().NoError(err)
+	hidden, err := s.store.AppendHiddenMessage(s.ctx, sess.ID, domain.RoleUser, wakeUpdateBody)
+	s.Require().NoError(err)
+	s.True(hidden.Hidden)
+
+	msgs, err := s.store.ListMessages(s.ctx, sess.ID)
+	s.Require().NoError(err)
+	s.Require().Len(msgs, 2)
+	s.False(msgs[0].Hidden)
+	s.True(msgs[1].Hidden)
+}
+
+func (s *SessionChatActivitySuite) TestMigration210HidesOnlyTheStoredUpdates() {
+	sess, err := s.store.Create(s.ctx, "chat", "sonnet", "/tmp/old-updates", nil, nil, nil)
+	s.Require().NoError(err)
+	for _, m := range []struct {
+		role    domain.Role
+		content string
+	}{
+		{domain.RoleUser, wakeUpdateBody},
+		{domain.RoleUser, wakeUpdateBody + "\n"},
+		{domain.RoleUser, "**Background update:** what does this mean?"},
+		{domain.RoleUser, "Why did I see this?\n" + wakeUpdateBody},
+		{domain.RoleUser, wakeUpdateBody + "\n\nWhy did I see this?"},
+		{domain.RoleAssistant, wakeUpdateBody},
+	} {
+		_, err := s.store.AppendMessage(s.ctx, sess.ID, m.role, m.content, nil, nil)
+		s.Require().NoError(err)
+	}
+
+	body, err := migrations.Up.ReadFile("210_session_message_hidden.up.sql")
+	s.Require().NoError(err)
+	_, err = s.pool.Exec(s.ctx, string(body))
+	s.Require().NoError(err)
+
+	msgs, err := s.store.ListMessages(s.ctx, sess.ID)
+	s.Require().NoError(err)
+	var hidden []bool
+	for _, m := range msgs {
+		hidden = append(hidden, m.Hidden)
+	}
+	s.Equal([]bool{true, true, false, false, false, false}, hidden)
 }

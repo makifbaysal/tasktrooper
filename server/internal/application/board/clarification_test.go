@@ -58,6 +58,10 @@ func (f *fakeSessionStore) AppendMessage(_ context.Context, sessionID uuid.UUID,
 	f.appended = append(f.appended, msg)
 	return msg, nil
 }
+
+func (f *fakeSessionStore) AppendHiddenMessage(context.Context, uuid.UUID, domain.Role, string) (domain.SessionMessage, error) {
+	return domain.SessionMessage{}, nil
+}
 func (f *fakeSessionStore) UpdateWorkspaceDir(context.Context, uuid.UUID, string) error { return nil }
 func (f *fakeSessionStore) UpdateProjectRoot(context.Context, uuid.UUID, string) error  { return nil }
 func (f *fakeSessionStore) UpdateTitle(context.Context, uuid.UUID, string, bool) error  { return nil }
