@@ -8,6 +8,16 @@ export const whatsNew = {
     help: "Veja o que mudou na versão mais recente do TaskTrooper.",
     open: "Mostrar novidades",
   },
+  v0_3_21: {
+    title: "Uma nova voz em inglês, chats mais estáveis e execuções de equipe no seu próprio computador",
+    items: {
+      englishVoice: "Os agentes falam inglês com o tiny-voca: escolha uma voz feminina ou masculina abaixo do idioma em Configurações → Voz. O turco mantém a sua voz, e os arquivos de voz do app ficaram bem menores.",
+      chatFixes: "A atualização em segundo plano que desperta um agente não aparece mais no chat como algo que você escreveu, e um chat cujo agente parou no meio não fica mais esperando uma resposta.",
+      testRepos: "O app em teste não pode mais usar o seu login do GitHub: prévias, verificações e QA rodam sem ele, então os testes não podem deixar novos repositórios na sua conta.",
+      safeSessions: "Uma sessão que só responde a uma pergunta, como uma entrevista de público, não recebe mais o acesso ao seu computador que uma execução de tarefa tem. O app também entrega as chaves ao seu servidor local com mais segurança e cria uma nova chave de API a cada início.",
+      teamRuns: "Edição para equipes: as tarefas do quadro podem rodar no próprio computador do membro e continuam depois que o app reinicia. Os agentes também podem refletir sobre o trabalho passado no computador de um administrador, desativado por padrão; nada muda até um administrador aprovar.",
+    },
+  },
   v0_3_20: {
     title: "TaskTrooper Telemetry em Operações, um designer que desenha no FigCraft, marcadores de deploy",
     items: {

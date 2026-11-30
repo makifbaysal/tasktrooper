@@ -8,6 +8,16 @@ export const whatsNew = {
     help: "TaskTrooper'ın son sürümünde nelerin değiştiğini gör.",
     open: "Yenilikleri göster",
   },
+  v0_3_21: {
+    title: "Yeni bir İngilizce ses, daha sağlam sohbetler ve kendi bilgisayarında ekip çalıştırmaları",
+    items: {
+      englishVoice: "Ajanlar İngilizceyi tiny-voca ile konuşuyor: Ayarlar → Ses'te dilin altından kadın ya da erkek sesini seç. Türkçe kendi sesini koruyor, uygulamadaki ses dosyaları da çok daha küçük.",
+      chatFixes: "Bir ajanı uyandıran arka plan güncellemesi artık sohbette senin yazdığın bir mesaj gibi görünmüyor; ajanı yarıda duran bir sohbet de artık yanıt bekler halde kalmıyor.",
+      testRepos: "Test edilen uygulama artık GitHub girişini kullanamaz: önizlemeler, kontroller ve QA onsuz çalışır, böylece testler hesabında yeni depolar bırakamaz.",
+      safeSessions: "Hedef kitle görüşmesi gibi yalnızca bir soruya yanıt veren oturumlar artık görev çalıştırmasının bilgisayarındaki erişimini almıyor. Uygulama yerel sunucusuna anahtarlarını da daha güvenli veriyor ve her açılışta yeni bir API anahtarı üretiyor.",
+      teamRuns: "Ekip sürümü: pano görevleri üyenin kendi bilgisayarında çalışabilir ve uygulama yeniden başladıktan sonra sürer. Ajanlar ayrıca bir yöneticinin bilgisayarında geçmiş işlerini değerlendirebilir; bu varsayılan olarak kapalıdır ve bir yönetici onaylamadan hiçbir şey değişmez.",
+    },
+  },
   v0_3_20: {
     title: "Operasyonlar'da TaskTrooper Telemetry, FigCraft'ta çizen tasarımcı, deploy işaretleri",
     items: {
