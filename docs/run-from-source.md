@@ -129,6 +129,9 @@ A release is a tag push, handled by `.github/workflows/release.yml`:
    means each OS needs its own toolchain — MSYS2/gcc on Windows, for
    instance), and each uploads its installer plus updater feed
    (`latest-mac.yml`, `latest.yml`, `latest-linux.yml`) to that release.
+   macOS uploads its feed last, after `desktop/scripts/mac-update-feed.mjs`
+   has written the minimum macOS into it, so that an older Mac is not offered
+   an app it cannot start.
 3. Running the workflow by hand (`workflow_dispatch`, or a non-tag ref)
    builds all three platforms as workflow artifacts without publishing or
    signing — useful for checking the build itself without cutting a release.
