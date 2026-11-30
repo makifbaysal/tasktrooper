@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -100,6 +101,18 @@ func StacksOutOfScope(stacks []TechStack, components []ComponentStack) map[uuid.
 		}
 		if !matched {
 			out[st.ID] = true
+		}
+	}
+	return out
+}
+
+// ComponentStacks is the stacks of the active components among ids, or of all
+// of them when ids is empty.
+func ComponentStacks(components []Component, ids []uuid.UUID) []ComponentStack {
+	var out []ComponentStack
+	for _, c := range components {
+		if c.Status == ComponentStatusActive && (len(ids) == 0 || slices.Contains(ids, c.ID)) {
+			out = append(out, c.Stack.Get())
 		}
 	}
 	return out

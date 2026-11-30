@@ -20,6 +20,7 @@ local edition (`cmd/agent-server`) does not use it and is unchanged.
 | CLI tool surfaces | `port.ToolSurfaceServer` → `adapter/mcpsurface.Server` (go-sdk, streamable HTTP on loopback) |
 | code index | `port.LocalCodeIndex` → `application/localindex` (the server's indexer and injector over its own store); `platform/executor` wires the embedder (`embedder.go`) and the store (`indexstore.go`) |
 | post-run half | `application/executor/checkout.go`: the verification pass is `board.VerifyWorkspace` (the board's own verify step), git is `port.CheckoutGit` → `adapter/vcs/git.Checkout` |
+| board runs | `platform/executor/boardruns` (what is held on disk, the calls to the cloud), `application/board` with a `LocalSession`, `adapter/runner` over the loopback, `application/localrun` (the wire) |
 | repository scan | `application/executor/scan.go`: `port.RepoScanner` → `application/discovery.Scanner`, the scanner the local edition's project model runs |
 
 ## Process contract
@@ -33,7 +34,7 @@ local edition (`cmd/agent-server`) does not use it and is unchanged.
 3. A config the executor refuses exits with status 2 before it listens.
 
 ```json
-{"listen":"127.0.0.1:0","token":"<≥16 chars>","data_dir":"/…/executor",
+{"listen":"127.0.0.1:0","token":"<≥16 chars>","data_dir":"/…/executor","cloud_url":"https://…",
  "workspace_root":"/…/workspaces","embeddings_base_url":"http://127.0.0.1:…/v1",
  "embeddings_source":"onnx-int8","postgres_cache_dir":"/…/postgres-bin",
  "providers":[{"id":"anthropic","type":"anthropic","base_url":"","api_key":"sk-…","models":["claude-sonnet-4-5"]},
@@ -46,6 +47,8 @@ local edition (`cmd/agent-server`) does not use it and is unchanged.
 - `token` is the bearer every route requires.
 - `workspace_root` is the root the runner clones into (`repos/<repo>/task-<id>`).
   It is created if it is missing. `data_dir` is optional and is created too.
+- `cloud_url` is the control plane this computer is paired with. Board runs are
+  taken from its origin and reported to it alone; without it there are none.
 - `providers[].type` is one of `anthropic`, `openai`, `groq`, `gemini`,
   `local`, or `openai_compatible` (aliases `endpoint` and `custom`).
   `openai_compatible` needs a `base_url`. Agent CLI types (`claude_code`, …)
@@ -111,6 +114,24 @@ ones a CLI has natively, plus the index-backed three when the executor has a
 `data_dir`, plus the member's own MCP servers' `mcp_<name>_<tool>` tools. The runner advertises it in its `preflight.report`, so the cloud
 can stop withholding those tools from runs on this computer. It is absent
 when the executor serves no surfaces.
+
+### `POST /exec/local.next`, `POST /exec/local.reply/{call_id}`
+
+Only with a `data_dir`. The other direction: the runner asks for a call this
+process wants made (`{"max_wait_ms":25000}` → 204, or 200
+`{"call_id","method","params"}`) and streams its answer back with
+`X-Runner-Status` and the answer's `Content-Type`. A call that was handed out
+and not answered for 30 s is handed out again under the same id; `cancel` is an
+ordinary call. A reply to a call nobody waits for is `bad_request`.
+
+### `POST /exec/board.offer`, `POST /exec/board.stop`
+
+Board runs carried out here (see "Board runs"). Both answer at once;
+`board.stop` of an unknown run is 200. An offer is `bad_request` only when it
+can never be taken and `not_ready` when it may be sent again. `GET /exec/health`
+says `"board_runs":true` when they are served. The offer's optional
+`member_uid` names whose copy of the configuration the run is made from
+(`<data_dir>/board-config`); without it none is kept or used.
 
 ### `POST /exec/agent.run`
 
@@ -709,3 +730,59 @@ other clarifications come from the endpoint, which records them itself.
 | auditing / action-recording registries | none: the coordination endpoint audits the board tools it executes |
 | tool-usage tracker | `registry.ContextWithToolUsage`, read into `done.tool_usage` |
 | background processes | `proctree` scope per run, killed when the run ends |
+
+## Board runs
+
+In account mode the cloud may offer a board run to this computer. The executor
+then carries it out with the board's own runner (`board.Runner.RunLocal`) and
+calls the cloud only to claim the run, to write to the board and to settle it.
+
+- **The way in** is `board.offer`, passed on by the runner after it has checked
+  that the run reports to the control plane it is paired with. The offer carries
+  a token for that one run. What the run may do is stored in the cloud when it is
+  claimed: this process sends no policy, actor, task or agent id, and nothing is
+  enforced on its word.
+- **The way out to the computer** is the local channel. `adapter/runner.Loopback`
+  queues calls, the runner fetches them with `local.next` and streams the answers
+  back with `local.reply`, so git, verify and the CLIs are the runner's own.
+- **What is kept.** One file per held run under `data_dir/board-runs`, mode 0600:
+  the offer with its token, the step the run has reached, its CLI session. It
+  goes when the run is settled. A restart claims the held runs again and goes on
+  in the same session. Nothing is started on this computer without a claim.
+- **The prompt is made here.** A claim carries what is read for that run alone
+  (`board.LocalFresh`) and the parts of its configuration this computer does not
+  have: agent, skills, rules, repository, workflow, settings, tool definitions
+  (`board.LocalConfig`). `board.AssembleLocal` selects and renders; it reads
+  nothing. The copy is `<data_dir>/board-config` (`boardruns/copies.go`): parts
+  named by their SHA-256, 0600, one directory per server, company and member.
+  Nothing in it is used but by a hash the claim's answer leads to, so what was
+  changed or cut short on disk is asked for again. It goes after 30 days without
+  use, when this computer signs out or is turned away
+  (`desktop/src/main/runner/board-config.ts`), and when the cloud says the member
+  has left. The tool policy is always the claim's own; a run goes on under the
+  configuration it began with only when the cloud names the same one.
+- **Only with a `data_dir`**, and only for a runner that polls `local.next`.
+  `board_runs` in `GET /exec/health` says so.
+
+### Local edition
+
+`cmd/agent-server` starts none of this. `board.Runner.local` is nil there and is
+the only switch: every remote branch in `application/board` asks it first, and
+`domain.ExecutorRouted` is always false. `TestLocalRunNeverTouchesRemoteCheckouts`
+holds that.
+
+### Kept equal, and what differs on purpose
+
+The packages sit where the hosted server has them, so a change there can be
+copied file by file. Left out here, because only a server that serves many
+people needs it:
+
+| here | left out |
+|---|---|
+| `application/localrun` | offers, claims, the grant, the HTTP service and its store; only the wire types, the configuration parts and the reads stay |
+| `application/board` | run queue, slots, run offers, stage gates, roster, the pull request calls of the server, its resume sweep, and what reads a configuration from the database (`GatherLocal`); `SetMemberResolution` takes only the people reader |
+| `adapter/runner` | call signing, settings, capabilities per tenant (one member here) |
+| `adapter/executorremote` | one-shot model calls, the shared slots |
+| `adapter/cli/*/remote*.go` | nothing; `remote_shared_slots.go` is there with no store behind it |
+| `platform/executor/boardruns` | a tenant on the context |
+| `port`, `domain` | the fields and interfaces only the server's half uses; `domain/edition_executor.go` is a stub |

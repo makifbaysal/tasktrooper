@@ -297,7 +297,7 @@ func (s *runnerServer) serveArgvRun(w http.ResponseWriter, r *http.Request, body
 	}
 	defer s.leaveRun()
 
-	run, releaseSlot, queued := s.queueDurable(w, r, id, cli.method)
+	run, releaseSlot, queued := s.queueDurable(w, r, id, cli.method, prepared.dir)
 	if !queued {
 		return
 	}
@@ -328,7 +328,7 @@ func (s *runnerServer) serveArgvRun(w http.ResponseWriter, r *http.Request, body
 			// cursor-agent inherits this process's environment unmodified too
 			// — see spawnCursor — so the same transcript-side scrubbing
 			// claude.run and opencode.run get applies here. See redact.go.
-			redact: heldSecretRedactor(s.cfg.policy, surface.held()),
+			redact: s.redactor(surface.held()),
 		}
 		_ = c.emit(startedEvent{V: protocolVersion, ID: id, Event: "started"})
 		stopCalls := surface.watchCalls(runCtx, c)
@@ -392,6 +392,9 @@ func spawnArgvCLI(ctx context.Context, c *call, name, bin, dir string, argv, env
 		return nil, failure(codeInternal, "could not start %s: %v", bin, err)
 	}
 	defer group.release()
+	if c.state != nil {
+		defer c.state.runs.recordCLI(cmd.Process.Pid)()
+	}
 	log.Info().Str("call", c.id).Int("pid", cmd.Process.Pid).Str("dir", dir).Str("cli", name).Msg("agent cli session started")
 
 	forwardCtx, stopForwarding := context.WithCancel(ctx)
@@ -404,11 +407,13 @@ func spawnArgvCLI(ctx context.Context, c *call, name, bin, dir string, argv, env
 
 	exited := make(chan struct{})
 	killed := make(chan struct{})
+	stopped := make(chan struct{})
 	go func() {
 		select {
 		case <-forwardCtx.Done():
 			close(killed)
-			killProcessGroup(group, claudeGrace, exited)
+			endProcessGroup(group, claudeGrace, exited)
+			close(stopped)
 		case <-exited:
 		}
 	}()
@@ -443,6 +448,8 @@ func spawnArgvCLI(ctx context.Context, c *call, name, bin, dir string, argv, env
 
 	select {
 	case <-killed:
+		// Nothing of the session may be left when the run says it ended.
+		<-stopped
 		if ctx.Err() != nil && c.ctx.Err() == nil {
 			return nil, failure(codeCancelled, "the session passed its %dms limit and was stopped", time.Since(started).Milliseconds())
 		}

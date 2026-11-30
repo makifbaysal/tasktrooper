@@ -235,7 +235,7 @@ func (s *runnerServer) openCLISurface(ctx context.Context, callID, workspace str
 		return fallback
 	}
 	if resp.StatusCode != http.StatusOK {
-		if scrub := heldSecretRedactor(s.cfg.policy, map[string]string{mcpRunTokenLabel: cloud.token}); scrub != nil {
+		if scrub := s.redactor(map[string]string{mcpRunTokenLabel: cloud.token}); scrub != nil {
 			raw = scrub(raw)
 		}
 		log.Warn().Str("call", callID).Int("status", resp.StatusCode).Str("answer", clipLine(string(raw), 400)).

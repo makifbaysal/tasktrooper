@@ -48,6 +48,14 @@ type TaskExecution struct {
 	// WorkDir is the task workspace. Required: an executor must never fall back
 	// to the shared project root, where it would work on another task's branch.
 	WorkDir string
+	// Branch is the git branch checked out in WorkDir, when the caller knows
+	// it: a run the cloud offered threads through what workspace.prepare
+	// checked out. Empty on the local edition, which never reads this field.
+	Branch string
+	// PlatformBranch is set when the board, not the session, verifies,
+	// commits and pushes the checkout once the turn ends, onto this branch.
+	// Empty means the session must commit and push itself.
+	PlatformBranch string
 	// SkillsOnDisk says the caller wrote this agent's skills into WorkDir as
 	// files the CLI discovers by itself, so the session must not ALSO be
 	// offered the tool that fetches a skill body over MCP. It travels with the
@@ -75,6 +83,15 @@ type TaskExecution struct {
 	TaskKey string
 	// TaskTitle is the card's title, used for the same two purposes as TaskKey.
 	TaskTitle string
+	// MemberUID is whose computer a remote executor must run this on — empty
+	// on the local edition, where an executor runs in this same process and
+	// ignores the field.
+	MemberUID string
+	// ResumeKey names this run's work across re-dispatches (the board's main
+	// turn of a task in one column by one agent), so a remote executor attaches
+	// to the run a lost connection left going instead of starting it again.
+	// Empty for a follow-up round, and ignored on the local edition.
+	ResumeKey string
 	// Env is extra environment for the session, resolved by whoever can see the
 	// checkout — what the repository DECLARED, in the names a session's own
 	// version manager reads. It is on the request rather than the context

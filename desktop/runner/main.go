@@ -594,7 +594,12 @@ func main() {
 			// cancelled beside the drain, and reaped before this returns.
 			context.AfterFunc(ctx, state.runs.shutdown)
 
+			// The process's, not a tunnel session's: a board run here needs
+			// nothing from the cloud's connection.
+			local := startLocalChannel(ctx, cfg, state, defaultLocalTimings)
+
 			runErr := run(ctx, cfg, state, defaultTimings)
+			local.close()
 			state.runs.close()
 			state.hub.close()
 			state.executor.close()

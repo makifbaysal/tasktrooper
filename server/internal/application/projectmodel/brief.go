@@ -655,16 +655,5 @@ func (s *Service) ComponentStacks(ctx context.Context, repoID uuid.UUID, compone
 	if err != nil {
 		return nil, fmt.Errorf("component stacks: %w", err)
 	}
-	want := map[uuid.UUID]bool{}
-	for _, id := range componentIDs {
-		want[id] = true
-	}
-	var out []domain.ComponentStack
-	for _, c := range activeComponents(components) {
-		if len(want) > 0 && !want[c.ID] {
-			continue
-		}
-		out = append(out, c.Stack.Get())
-	}
-	return out, nil
+	return domain.ComponentStacks(components, componentIDs), nil
 }

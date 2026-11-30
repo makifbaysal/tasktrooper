@@ -160,6 +160,12 @@ type handoffFailedCommandsInput struct{ Failed int }
 
 var handoffFailedCommandsKey = prompt.Define("guard.handoff_failed_commands", handoffFailedCommandsInput{Failed: 3})
 
+// remoteUIEvidenceUnavailableKey is the note a remote run's task carries when
+// it is routed to human_uat instead of being rejected again: see
+// routeToHumanUATForRemoteUIEvidence in runner.go.
+var remoteUIEvidenceUnavailableKey = prompt.Define("guard.remote_ui_evidence_unavailable", struct{}{})
+var remoteUIEvidenceUnavailableReason = prompt.Text(remoteUIEvidenceUnavailableKey)
+
 type handoffReasonInput struct{ Reason string }
 
 var handoffCodeReviewRefusedKey = prompt.Define("guard.handoff_code_review_refused", handoffReasonInput{Reason: "x"})

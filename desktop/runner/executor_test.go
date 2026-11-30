@@ -36,7 +36,8 @@ var fakeLocalTools = []string{"browser_navigate", "codebase_search", "http_reque
 // fakeExecutor is the stand-in executor. Modes: "ok" serves until stdin
 // closes; "exit" exits shortly after it is ready, so the runner restarts it;
 // "protocol2" answers its health check with a protocol this runner does not
-// speak; "silent" never prints its listening line.
+// speak; "board" says it runs board work, and "boardexit" also has local
+// calls and exits like "exit"; "silent" never prints its listening line.
 func fakeExecutor(mode string) int {
 	stdin := bufio.NewReader(os.Stdin)
 	line, err := stdin.ReadBytes('\n')
@@ -92,8 +93,27 @@ func fakeExecutor(mode string) int {
 		if mode != "nomcp" {
 			health["local_tools"] = fakeLocalTools
 		}
+		if strings.HasPrefix(mode, "board") {
+			health["board_runs"] = true
+		}
 		_ = json.NewEncoder(w).Encode(health)
 	})
+	if mode == "boardexit" {
+		mux.HandleFunc("POST /exec/local.next", func(w http.ResponseWriter, r *http.Request) {
+			if authorized(w, r) {
+				_, _ = w.Write([]byte(`{"call_id":"c-1","method":"run.status","params":{"id":"none"}}`))
+			}
+		})
+		mux.HandleFunc("POST /exec/local.reply/{id}", func(w http.ResponseWriter, r *http.Request) {
+			if !authorized(w, r) {
+				return
+			}
+			raw, _ := io.ReadAll(r.Body)
+			if strings.Contains(string(raw), `"unknown"`) {
+				record("local-replies", cfg.Token)
+			}
+		})
+	}
 	mux.HandleFunc("POST /exec/mcp.open", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(w, r) {
 			return
@@ -240,7 +260,7 @@ func fakeExecutor(mode string) int {
 	fmt.Fprintln(os.Stderr, "fake executor starting")
 	fmt.Printf("%shttp://%s\n", executorListeningPrefix, ln.Addr())
 
-	if mode == "exit" {
+	if mode == "exit" || mode == "boardexit" {
 		time.Sleep(300 * time.Millisecond)
 		return 4
 	}
@@ -279,6 +299,7 @@ func startFakeExecutor(t *testing.T, mode string, timings executorTimings) *exec
 		executorBin:              bin,
 		executorDataDir:          filepath.Join(t.TempDir(), "executor"),
 		executorPostgresCacheDir: filepath.Join(t.TempDir(), "postgres-bin"),
+		runnerURL:                "https://app.example.com" + runnerPath,
 		providers: []providerConfig{
 			{ID: "openai-main", Type: "openai", APIKey: fakeProviderKey, Models: []string{"gpt-4.1"}},
 			{ID: "local", Type: "openai", BaseURL: "http://127.0.0.1:1234/v1"},
@@ -370,6 +391,9 @@ func TestTheExecutorConfigLineCarriesDataDirAndTheSharedPostgresCache(t *testing
 	}
 	if got.DataDir == "" {
 		t.Error("data_dir is empty; the executor has no index without it")
+	}
+	if got.CloudURL != "https://app.example.com" {
+		t.Fatalf("cloud_url = %q", got.CloudURL)
 	}
 	if got.PostgresCacheDir != h.cfg.executorPostgresCacheDir {
 		t.Errorf("postgres_cache_dir = %q, want the runner's own %q", got.PostgresCacheDir, h.cfg.executorPostgresCacheDir)

@@ -225,7 +225,7 @@ func (s *runnerServer) handleOpencodeRun(w http.ResponseWriter, r *http.Request)
 	}
 	defer s.leaveRun()
 
-	run, releaseSlot, queued := s.queueDurable(w, r, id, "opencode.run")
+	run, releaseSlot, queued := s.queueDurable(w, r, id, "opencode.run", prepared.dir)
 	if !queued {
 		return
 	}
@@ -243,7 +243,7 @@ func (s *runnerServer) handleOpencodeRun(w http.ResponseWriter, r *http.Request)
 			// opencode inherits this process's environment unmodified too —
 			// see spawnOpencode — so the same transcript-side scrubbing
 			// claude.run gets applies here. See redact.go.
-			redact: heldSecretRedactor(s.cfg.policy, surface.held()),
+			redact: s.redactor(surface.held()),
 		}
 		_ = c.emit(startedEvent{V: protocolVersion, ID: id, Event: "started"})
 		stopCalls := surface.watchCalls(runCtx, c)
@@ -306,6 +306,9 @@ func spawnOpencode(ctx context.Context, c *call, dir string, args []string, prom
 		return nil, failure(codeInternal, "could not start %s: %v", c.cfg.opencodeBin, err)
 	}
 	defer group.release()
+	if c.state != nil {
+		defer c.state.runs.recordCLI(cmd.Process.Pid)()
+	}
 	log.Info().Str("call", c.id).Int("pid", cmd.Process.Pid).Str("dir", dir).Msg("opencode session started")
 
 	// `opencode run` with no positional message reads stdin — verified against
@@ -327,11 +330,13 @@ func spawnOpencode(ctx context.Context, c *call, dir string, args []string, prom
 
 	exited := make(chan struct{})
 	killed := make(chan struct{})
+	stopped := make(chan struct{})
 	go func() {
 		select {
 		case <-forwardCtx.Done():
 			close(killed)
-			killProcessGroup(group, claudeGrace, exited)
+			endProcessGroup(group, claudeGrace, exited)
+			close(stopped)
 		case <-exited:
 		}
 	}()
@@ -366,6 +371,8 @@ func spawnOpencode(ctx context.Context, c *call, dir string, args []string, prom
 
 	select {
 	case <-killed:
+		// Nothing of the session may be left when the run says it ended.
+		<-stopped
 		if ctx.Err() != nil && c.ctx.Err() == nil {
 			return nil, failure(codeCancelled, "the session passed its %dms limit and was stopped", time.Since(started).Milliseconds())
 		}

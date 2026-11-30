@@ -341,7 +341,7 @@ func (r *Runner) sweepReviewVerdict(
 	if fresh.Column != job.Task.Column {
 		return false, nil
 	}
-	if r.reviewQuorum.HasDecided(ctx, job.Task.ID, job.Task.Column, job.Run.AgentID) {
+	if r.reviewDecided(ctx, job) {
 		return false, nil
 	}
 	// With automation on, a passed manual round is the automation round's to
