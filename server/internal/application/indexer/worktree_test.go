@@ -226,3 +226,26 @@ func (s *GitChangesSuite) TestTrackedPathBeyondALinkIsChanged() {
 	}
 	s.ElementsMatch([]string{"dir/a.go", "dir"}, s.changed(""))
 }
+
+func (s *GitChangesSuite) TestSparseSplitIndexAndLinkedWorktreeCheckouts() {
+	s.write("kept/a.go", "package a\n")
+	s.write("left/b.go", "package b\n")
+	head := s.commitAll("x")
+	main := s.root
+	linked := filepath.Join(s.T().TempDir(), "wt ü")
+	s.git("worktree", "add", "-q", "--detach", linked)
+	for _, root := range []string{main, linked} {
+		s.root = root
+		s.Empty(s.changed(head))
+		s.git("sparse-checkout", "set", "kept")
+		s.NoFileExists(filepath.Join(root, "left", "b.go"))
+		s.Empty(s.changed(head), "a file left out of a sparse checkout is no change")
+		s.git("update-index", "--split-index")
+		s.Empty(s.changed(head))
+		s.touched()
+		s.Empty(s.changed(head))
+		s.write("kept/a.go", "package a // edited\n")
+		s.Equal([]string{"kept/a.go"}, s.changed(head))
+	}
+	s.root = main
+}
