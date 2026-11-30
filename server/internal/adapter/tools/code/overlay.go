@@ -2,6 +2,8 @@ package code
 
 import (
 	"context"
+	"fmt"
+	"os/exec"
 	"sort"
 	"strings"
 
@@ -17,6 +19,9 @@ import (
 // still count as stale (their index rows are filtered out) but are not
 // parsed, so a huge unindexed delta degrades to grep-visibility only.
 const maxOverlayParseFiles = 64
+
+// A checkout's own config may name a program for git to start here.
+const noFSMonitor = "core.fsmonitor=false"
 
 // workspaceOverlay makes unpushed/unindexed edits visible to index-backed
 // tools at query time, without embedding anything: stale index rows are
@@ -55,7 +60,7 @@ func buildOverlay(ctx context.Context, kit *ToolKit, idx domain.WorkspaceIndex) 
 	if root == "" || reg == nil {
 		return nil
 	}
-	paths, err := indexer.ChangedSince(ctx, root, idx.CommitSHA)
+	paths, err := gitChangedPaths(ctx, root, idx.CommitSHA)
 	if err != nil || len(paths) == 0 {
 		return nil
 	}
@@ -74,6 +79,52 @@ func buildOverlay(ctx context.Context, kit *ToolKit, idx domain.WorkspaceIndex) 
 		}
 	}
 	return ov
+}
+
+// gitChangedPaths lists workspace-relative paths that differ from baseSHA,
+// or from HEAD (uncommitted + untracked) when baseSHA is empty.
+func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error) {
+	var paths []string
+	if baseSHA != "" {
+		if !indexer.IsFullSHA(baseSHA) {
+			return nil, fmt.Errorf("index commit %q is not an object id", baseSHA)
+		}
+		out, err := indexer.WorktreeOutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "diff", "--ignore-submodules=dirty", "--no-ext-diff", "--no-textconv", "--name-status", "--no-renames", "-z", "--end-of-options", baseSHA, "--"))
+		if err != nil {
+			return nil, err
+		}
+		fields := splitNul(out)
+		for i := 0; i+1 < len(fields); i += 2 {
+			paths = append(paths, fields[i+1])
+		}
+		untracked, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "ls-files", "--others", "--exclude-standard", "-z"))
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, splitNul(untracked)...)
+		return paths, nil
+	}
+
+	out, err := indexer.WorktreeOutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "status", "--ignore-submodules=dirty", "--porcelain", "--no-renames", "-z"))
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range splitNul(out) {
+		if len(entry) > 3 {
+			paths = append(paths, entry[3:])
+		}
+	}
+	return paths, nil
+}
+
+func splitNul(out []byte) []string {
+	var fields []string
+	for _, f := range strings.Split(string(out), "\x00") {
+		if f != "" {
+			fields = append(fields, f)
+		}
+	}
+	return fields
 }
 
 func (o *workspaceOverlay) isStale(relPath string) bool {
