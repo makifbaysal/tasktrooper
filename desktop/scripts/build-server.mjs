@@ -69,6 +69,13 @@ const exe = goos === "windows" ? ".exe" : "";
 // cgo: go-tree-sitter's grammars are C, so the backend is built on the platform
 // it runs on, never cross-compiled from another one.
 const buildEnv = { CGO_ENABLED: "1", GOOS: goos };
+// Without this clang targets the macOS it runs on, and the C code in here is
+// marked as needing the release runner's macOS instead of the app's minimum.
+// As flags, because Go's build cache does not see MACOSX_DEPLOYMENT_TARGET.
+if (goos === "darwin") {
+  const min = "-mmacosx-version-min=13.0";
+  Object.assign(buildEnv, { CGO_CFLAGS: `-g -O2 ${min}`, CGO_CXXFLAGS: `-g -O2 ${min}`, CGO_LDFLAGS: `-g -O2 ${min}` });
+}
 // -s -w strips the symbol table and DWARF. Nothing debugs this binary in the
 // field, and the app is smaller for it.
 const ldflags = "-s -w";

@@ -6,7 +6,8 @@ import { app } from "electron";
 /**
  * Launch at login, on each OS's own terms.
  *
- * macOS has login items and `openAsHidden`. Windows has a Run-key entry with
+ * macOS has login items, and no way to ask for a hidden start since macOS 13.
+ * Windows has a Run-key entry with
  * arguments, so the app is told it was started by the login item with
  * `--hidden` and keeps its window closed. Linux has neither in Electron —
  * `setLoginItemSettings` is a silent no-op there, which is how the setting
@@ -78,16 +79,11 @@ export function setLaunchAtLogin(enabled: boolean): boolean {
     app.setLoginItemSettings({ openAtLogin: enabled, args: [HIDDEN_FLAG] });
     return getLaunchAtLogin();
   }
-  app.setLoginItemSettings({
-    openAtLogin: enabled,
-    // Opened hidden: a machine that reboots overnight should come back with the
-    // backend running and no window in the user's face at 9am.
-    openAsHidden: true,
-  });
+  app.setLoginItemSettings({ openAtLogin: enabled });
   return getLaunchAtLogin();
 }
 
-/** Started by the Windows or Linux login item. macOS hides the app itself through `openAsHidden`. */
+/** Started by the Windows or Linux login item. macOS passes a login item no arguments. */
 export function launchedHidden(argv: string[] = process.argv, platform: NodeJS.Platform = process.platform): boolean {
   return platform !== "darwin" && argv.includes(HIDDEN_FLAG);
 }

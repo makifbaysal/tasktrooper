@@ -88,6 +88,10 @@ extraResources:
 
 mac:
   category: public.app-category.developer-tools
+  # What Electron itself needs. electron-builder writes it into Info.plist but
+  # not into latest-mac.yml, which is what stops an older Mac from updating into
+  # an app that cannot start; scripts/mac-update-feed.mjs does that part.
+  minimumSystemVersion: "13.0"
   # Universal, because the bundled backend is universal: an app that runs under
   # Rosetta while its Go child is arm64 is a support case nobody can reproduce.
   target:

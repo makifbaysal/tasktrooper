@@ -64,6 +64,9 @@ ask() {
 
 [ "$(uname -s)" = "Darwin" ] || die "TaskTrooper is a macOS app."
 
+macos="$(sw_vers -productVersion)"
+[ "${macos%%.*}" -ge 13 ] || die "TaskTrooper needs macOS 13 (Ventura) or later; this Mac runs $macos."
+
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/tasktrooper-install.XXXXXX")"
 mnt=""
 cleanup() {

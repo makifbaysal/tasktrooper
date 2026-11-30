@@ -39,7 +39,7 @@ brew install --cask tasktrooper
 ```
 
 The repository is its own Homebrew tap. The cask requires macOS Ventura or
-later, and its `zap` step (`brew uninstall --zap`) removes
+later (the app itself does, however it is installed), and its `zap` step (`brew uninstall --zap`) removes
 `~/Library/Application Support/TaskTrooper`, `~/Library/Logs/TaskTrooper` and
 the app's preferences plist along with the app itself.
 
