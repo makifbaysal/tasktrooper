@@ -8,6 +8,17 @@ export const whatsNew = {
     help: "Découvrez ce qui a changé dans la dernière version de TaskTrooper.",
     open: "Afficher les nouveautés",
   },
+  v0_3_21: {
+    title: "Une nouvelle voix anglaise, des chats plus stables et des exécutions d'équipe sur votre propre ordinateur",
+    items: {
+      englishVoice: "Les agents parlent anglais avec tiny-voca : choisissez une voix féminine ou masculine sous la langue dans Réglages → Voix. Le turc garde sa voix, et les fichiers de voix de l'app sont bien plus légers.",
+      chatFixes: "La mise à jour d'arrière-plan qui réveille un agent n'apparaît plus dans le chat comme un message de votre part, et un chat dont l'agent s'est arrêté en cours de route ne reste plus en attente d'une réponse.",
+      testRepos: "L'app testée ne peut plus utiliser votre connexion GitHub : aperçus, vérifications et QA s'exécutent sans elle, donc les tests ne peuvent pas laisser de nouveaux dépôts dans votre compte.",
+      safeSessions: "Une session qui ne fait que répondre à une question, comme un entretien d'audience, n'a plus l'accès à votre ordinateur dont dispose une exécution de tâche. L'app transmet aussi ses clés à son serveur local de façon plus sûre et crée une nouvelle clé d'API à chaque lancement.",
+      teamRuns: "Édition équipe : les tâches du tableau peuvent s'exécuter sur le propre ordinateur du membre et reprennent après un redémarrage de l'app. Les agents peuvent aussi réfléchir au travail passé sur l'ordinateur d'un administrateur, désactivé par défaut ; rien ne change sans l'accord d'un administrateur.",
+      simulators: "Édition équipe : les agents peuvent vérifier les apps mobiles dans les simulateurs et émulateurs lancés sur votre ordinateur. Désactivé par défaut, vous l'activez dans les réglages de l'app de bureau, et un appareil déjà utilisé n'est pas touché.",
+    },
+  },
   v0_3_20: {
     title: "TaskTrooper Telemetry dans Opérations, un designer qui dessine dans FigCraft, des marqueurs de déploiement",
     items: {
