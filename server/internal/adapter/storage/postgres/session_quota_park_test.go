@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/storage/postgres"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/registry"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/database"
 )
@@ -103,4 +104,20 @@ func (s *SessionQuotaParkSuite) TestTakeIgnoresAParkThatIsNotDueYet() {
 	_, ok, err := s.store.TakePendingSessionTurn(s.ctx, time.Now())
 	s.Require().NoError(err)
 	s.False(ok, "a park due an hour from now must not be claimed yet")
+}
+
+func (s *SessionQuotaParkSuite) TestAParkedTurnKeepsTheMemberWhoSentIt() {
+	created, err := s.store.Create(s.ctx, "member chat", "sonnet", "/tmp/quota-chat-member", nil, nil, nil)
+	s.Require().NoError(err)
+	due := time.Now().Add(-time.Minute)
+	for _, member := range []string{"member-1", "member-2", ""} {
+		ctx := registry.ContextWithActorUserID(s.ctx, member)
+		s.Require().NoError(s.store.ParkPendingTurn(ctx, created.ID, domain.SessionMessageRequest{Content: "from " + member}, domain.ToolPolicy{}, due))
+
+		pending, ok, err := s.store.TakePendingSessionTurn(s.ctx, time.Now())
+		s.Require().NoError(err)
+		s.Require().True(ok)
+		s.Equal(member, pending.MemberUID)
+		s.Equal("from "+member, pending.Request.Content)
+	}
 }

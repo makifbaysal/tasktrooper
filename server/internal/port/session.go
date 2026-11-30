@@ -38,6 +38,8 @@ type SessionStore interface {
 	FindByTaskAndAgent(ctx context.Context, taskID, agentID uuid.UUID) (domain.Session, bool, error)
 	// An UPSERT: a second park on the same session replaces the first, on the
 	// invariant that there is at most one run in flight per session.
+	// ParkPendingTurn also keeps the member ctx carries: the resumed turn may
+	// only run as them.
 	ParkPendingTurn(ctx context.Context, sessionID uuid.UUID, req domain.SessionMessageRequest, policy domain.ToolPolicy, resumeAt time.Time) error
 	// Atomically unparks one expired chat turn, oldest park first.
 	TakePendingSessionTurn(ctx context.Context, now time.Time) (domain.PendingSessionTurn, bool, error)

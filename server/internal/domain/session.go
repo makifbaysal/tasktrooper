@@ -55,6 +55,10 @@ type PendingSessionTurn struct {
 	Request   SessionMessageRequest
 	Policy    ToolPolicy
 	ResumeAt  time.Time
+	// MemberUID is who sent the turn. A company-edition turn runs on that
+	// person's computer with their subscription, so the resumed turn runs as
+	// them and as nobody else. Empty on the local edition.
+	MemberUID string
 }
 
 // ChatActivityEntry is one agent-authored chat message surfaced on the
