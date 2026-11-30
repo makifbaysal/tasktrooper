@@ -66,7 +66,7 @@ func (s *StartParametersSuite) start(cfg embedded.Config) *embedded.EmbeddedPost
 func (s *StartParametersSuite) setting(port uint32, name string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	conn, err := pgx.Connect(ctx, dsn(port))
+	conn, err := pgx.Connect(ctx, dsn(port, password))
 	s.Require().NoError(err)
 	defer conn.Close(ctx)
 	var value string

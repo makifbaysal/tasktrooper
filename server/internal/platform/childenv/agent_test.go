@@ -80,3 +80,13 @@ func fakeGH(t *testing.T, dir, body string) {
 		t.Fatal(err)
 	}
 }
+
+func TestWithoutServerKeepsThePersonsEnvironmentAndDropsTheServersOwn(t *testing.T) {
+	got := childenv.WithoutServer([]string{
+		"PATH=/bin", "SERVER_API_KEY=k", "MCP_SECRETS_KEY=m", "DATABASE_URL=d", "DATA_DIR=/live",
+		"PORT=0", "SECRETS_ON_STDIN=1", "SHUTDOWN_ON_STDIN_CLOSE=1", "EMBEDDED_POSTGRES_CACHE_DIR=/c", "MY_VAR=kept",
+	})
+	if strings.Join(got, " ") != "PATH=/bin MY_VAR=kept" {
+		t.Fatalf("got %q", got)
+	}
+}

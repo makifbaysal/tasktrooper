@@ -6,8 +6,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// processSecretVars are credentials the desktop passes in as plaintext env
-// vars, read exactly once at boot; after that the entries are pure liability.
+// processSecretVars are credentials an operator may pass in as plaintext env
+// vars (the desktop writes them on stdin instead), read exactly once at boot;
+// after that the entries are pure liability.
 // Scrubbing the CHILD environment does not remove them from the PARENT, and
 // exec sites outside the three hardened ones (internal/adapter/vcs/git among
 // them) still build their child environment from os.Environ(). Unsetting closes

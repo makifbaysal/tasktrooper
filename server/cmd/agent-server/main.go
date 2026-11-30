@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"os"
 	"os/signal"
@@ -18,7 +19,8 @@ import (
 
 func main() {
 	ignoreBrokenPipe()
-	cfg, err := optionsFromEnv(os.Getenv)
+	stdin := bufio.NewReaderSize(os.Stdin, maxSecretsLine)
+	cfg, err := bootConfig(stdin)
 	if err != nil {
 		log.Fatal().Err(err).Msg("agent-server configuration error")
 	}
@@ -72,7 +74,7 @@ func main() {
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	select {
 	case <-quit:
-	case <-stdinClosed(os.Getenv("SHUTDOWN_ON_STDIN_CLOSE") == "1", os.Stdin):
+	case <-stdinClosed(os.Getenv("SHUTDOWN_ON_STDIN_CLOSE") == "1", stdin):
 		log.Info().Msg("stdin closed by the supervisor")
 	}
 

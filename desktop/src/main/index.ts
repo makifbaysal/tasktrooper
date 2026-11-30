@@ -45,7 +45,7 @@ import { PairingStore } from "./config/pairing.js";
 import { SeededMcpServerStore } from "./config/mcp-defaults.js";
 import { McpServerStore } from "./config/mcp-servers.js";
 import { ProviderStore } from "./config/providers.js";
-import { SecretStore, type LocalSecrets } from "./config/secrets.js";
+import { forLaunch, SecretStore, type LocalSecrets } from "./config/secrets.js";
 import { SettingsStore } from "./config/settings.js";
 import { checkWorkspace, pickDirectory, pickWorkspace, reveal } from "./config/workspace.js";
 import { applicationMenuTemplate } from "./app-menu.js";
@@ -488,7 +488,7 @@ function reconfigure(): void {
 function loadSecrets(): void {
   if (secrets) return;
   try {
-    secrets = secretStore.ensure();
+    secrets = forLaunch(secretStore.ensure());
     secretsError = undefined;
   } catch (err) {
     secrets = null;

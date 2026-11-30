@@ -100,7 +100,7 @@ const { Supervisor } = await import("./supervisor.js");
 const { SupervisedChild } = await import("./child.js");
 
 interface Fake extends EventEmitter {
-  spec: { id: string; env: NodeJS.ProcessEnv };
+  spec: { id: string; env: NodeJS.ProcessEnv; stdinLine?: string };
   starts: number;
   running: boolean;
 }
@@ -181,6 +181,9 @@ describe("Supervisor start", () => {
     expect(snapshot.apiBase).toBe("http://127.0.0.1:5555");
     expect(child("agent-server").starts).toBe(1);
     expect(child("agent-server").spec.env.CLAUDE_CODE_BIN).toBe("/opt/homebrew/bin/claude");
+    expect(child("agent-server").spec.stdinLine).toBe('{"server_api_key":"t","mcp_secrets_key":"k"}\n');
+    expect(Object.keys(child("agent-server").spec.env)).not.toContain("SERVER_API_KEY");
+    expect(child("embedder").spec.stdinLine).toBeUndefined();
     // The complete half has not even finished.
     expect(s.preflight.items).toEqual([]);
   });

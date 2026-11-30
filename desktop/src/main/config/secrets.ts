@@ -7,18 +7,18 @@ import { keyStoreHelp, undecryptableHelp } from "./keystore.js";
 /**
  * The two secrets this machine holds, and where they live.
  *
- * Both are generated here on first run and then never change: the API key the
- * backend is started with (and the UI sends as a bearer), and the key the
- * backend encrypts stored provider credentials with. `mcp_secrets_key` in
- * particular MUST be stable across runs — a new one on every launch would make
- * every already-encrypted row unreadable.
+ * The API key the backend is started with (and the UI sends as a bearer), and
+ * the key the backend encrypts stored provider credentials with.
+ * `mcp_secrets_key` MUST be stable across runs — a new one on every launch would
+ * make every already-encrypted row unreadable. The API key need not be, and is
+ * not: `forLaunch` replaces it, so one that got out stops working with the app.
  *
  * Not a `.env` file. The old shell-sourced one evaluated every value as shell,
  * so a secret containing a `$` or a backtick was expanded before anything read
  * it. Here the transport is the macOS Keychain: `safeStorage` encrypts with a
  * key the OS holds in the login keychain under this app's own entry, the
  * ciphertext lands in userData at 0600, and the plaintext goes from memory into
- * a child's environment with no shell in between.
+ * a child's stdin with no shell in between.
  *
  * Why not `security add-generic-password`: it takes the secret as argv, which
  * is world-readable in `ps` for the lifetime of the call.
@@ -44,6 +44,11 @@ export interface LocalSecrets {
   /** The backend's `MCP_SECRETS_KEY`. Stable for the life of the install. */
   mcp_secrets_key: string;
   created_at: string;
+}
+
+/** The stored secrets with an API key of this launch's own. The stored one is only what an older build reads. */
+export function forLaunch(secrets: LocalSecrets): LocalSecrets {
+  return { ...secrets, api_token: randomBytes(TOKEN_BYTES).toString("base64url") };
 }
 
 export class SecretStoreUnavailableError extends Error {

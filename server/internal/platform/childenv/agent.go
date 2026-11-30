@@ -68,6 +68,33 @@ func AgentWithoutGitHub(env []string) []string {
 	return Agent(append(append([]string(nil), env...), NoGitHubLoginVar+"=1"))
 }
 
+// serverVars configure this server process and nothing it starts: its
+// credentials, and the data directory, port and stdin contract that would
+// point an app under test (TaskTrooper itself, most of all) at this server's
+// own database.
+var serverVars = map[string]bool{
+	"DATABASE_URL": true, "SERVER_API_KEY": true, "MCP_SECRETS_KEY": true,
+	"DATA_DIR": true, "EMBEDDED_POSTGRES_CACHE_DIR": true, "CONFIG_PATH": true,
+	"PORT": true, "SHUTDOWN_ON_STDIN_CLOSE": true, "SECRETS_ON_STDIN": true,
+	"ALLOWED_ROOTS": true, "CORS_ORIGINS": true, "PUBLIC_BASE_URL": true,
+}
+
+// WithoutServer is parent without serverVars: for the children that are given
+// the whole environment instead of For's allowlist.
+func WithoutServer(parent []string) []string {
+	out := make([]string, 0, len(parent))
+	for _, entry := range parent {
+		name, _, _ := strings.Cut(entry, "=")
+		if runtime.GOOS == "windows" {
+			name = strings.ToUpper(name)
+		}
+		if !serverVars[name] {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
 func isGitHubLoginVar(name string) bool {
 	for _, login := range gitHubLoginVars {
 		if name == login || runtime.GOOS == "windows" && strings.EqualFold(name, login) {

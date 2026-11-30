@@ -34,13 +34,26 @@ func NewCipherFromEnv() (*Cipher, error) {
 	return NewCipher(key)
 }
 
+// NewCipherFromSecret is NewCipherFromEnv for an MCP_SECRETS_KEY value that
+// never was in the environment.
+func NewCipherFromSecret(v string) (*Cipher, error) {
+	if v == "" {
+		return nil, errors.New("the secrets key is empty")
+	}
+	return NewCipher(keyFromSecret(v))
+}
+
+func keyFromSecret(v string) []byte {
+	if decoded, err := base64.StdEncoding.DecodeString(v); err == nil && len(decoded) == 32 {
+		return decoded
+	}
+	sum := sha256.Sum256([]byte(v))
+	return sum[:]
+}
+
 func deriveKey() ([]byte, error) {
 	if v := os.Getenv("MCP_SECRETS_KEY"); v != "" {
-		if decoded, err := base64.StdEncoding.DecodeString(v); err == nil && len(decoded) == 32 {
-			return decoded, nil
-		}
-		sum := sha256.Sum256([]byte(v))
-		return sum[:], nil
+		return keyFromSecret(v), nil
 	}
 	if v := os.Getenv("SERVER_API_KEY"); v != "" {
 		sum := sha256.Sum256([]byte("mcp-secrets:" + v))

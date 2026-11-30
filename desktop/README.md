@@ -88,7 +88,7 @@ Generated on first run, encrypted with `safeStorage`, stored in
 
 | Field | Used as |
 |---|---|
-| `api_token` | the backend's `SERVER_API_KEY`, and the bearer the UI sends |
+| `api_token` | the backend's `SERVER_API_KEY`, and the bearer the UI sends. Every launch uses a new one; the stored one is what an older build reads |
 | `mcp_secrets_key` | the backend's `MCP_SECRETS_KEY`. Must stay stable, or stored provider credentials stop decrypting |
 
 Everything else lives in `userData`: `settings.json` (workspace folder, launch at
@@ -109,12 +109,18 @@ API base.
 | `PORT` | `0` |
 | `DATA_DIR` | `userData/data` |
 | `EMBEDDED_POSTGRES_CACHE_DIR` | `userData/postgres-bin` |
-| `SERVER_API_KEY` | `api_token` |
-| `MCP_SECRETS_KEY` | `mcp_secrets_key` |
+| `SECRETS_ON_STDIN` | `1` |
+| `SHUTDOWN_ON_STDIN_CLOSE` | `1` |
 | `CLAUDE_CODE_BIN` | the `claude` detection found |
 | `EMBEDDINGS_BASE_URL` | the embedder's loopback URL, when it bound one |
 | `CHROME_BIN` | only when found |
 | `MOBILE_APPIUM_HUB_URL`, `APPIUM_BIN` | `http://127.0.0.1:4723` and the `appium` detection found, only when found |
+
+The two secrets are not in it. They are the first line on the backend's stdin
+(`agentServerStdin`), because a process's environment and argv are readable by
+every other process of the same user, agent commands included. A server binary
+older than this contract exits with "SERVER_API_KEY is required": rebuild it
+(`npm run build:server`). The shell never falls back to the environment.
 
 `DATABASE_URL` is deliberately never set: an empty DSN is what selects the
 embedded Postgres.

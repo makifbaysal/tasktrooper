@@ -15,9 +15,10 @@ Three parts, one product: the desktop app (macOS, Windows, Linux). Read the dire
 ## Shape
 
 - **Local by default.** One user, no login. The UI authenticates to the backend
-  with one bearer token: the desktop generates it and passes it to the server
-  as `SERVER_API_KEY` and to the page as `window.__tasktrooperDesktop.apiToken`;
-  `make dev` uses `VITE_API_KEY`.
+  with one bearer token: the desktop generates it and writes it to the
+  server's stdin (`SECRETS_ON_STDIN=1`) and to the page as
+  `window.__tasktrooperDesktop.apiToken`; `make dev` sets `SERVER_API_KEY` and
+  `VITE_API_KEY`.
 - **Account mode is the desktop shell's, and optional.** Signing in stops the
   local backend and shows the account's own web app from its origin; the shell
   then runs `desktop/runner`, which tunnels to the control plane and starts
@@ -44,6 +45,7 @@ Three parts, one product: the desktop app (macOS, Windows, Linux). Read the dire
   origin, `desktop/runner` and its tunnel), and `server/cmd/executor` taking a
   per-run coordination MCP URL and token from its parent. None of that reaches
   a local-mode code path.
-- Secrets never go on argv; children are `spawn`ed with `shell: false`.
+- Secrets for a child go on its stdin, never on argv or, for the server, the
+  runner and the executor, in the environment; children are `spawn`ed with `shell: false`.
 - No LLM-facing prose in Go: prompts, guard wording and tool descriptions live
   in `catalog/system` (see `catalog/system/README.md`); code passes data.

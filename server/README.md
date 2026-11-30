@@ -50,7 +50,8 @@ cgo on for both architectures.
 
 ## Environment
 
-Required — the process refuses to boot without them:
+Required — the process refuses to boot without them, from here or from stdin
+(see [Secrets on stdin](#secrets-on-stdin)):
 
 | Var | Meaning |
 |---|---|
@@ -64,6 +65,7 @@ Optional:
 | `DATABASE_URL` | — | External Postgres DSN. **Empty ⇒ embedded Postgres** under `$DATA_DIR/postgres`. |
 | `DATA_DIR` | `./data` | Workspaces, RAG files, embedded Postgres data |
 | `PORT` | `8085` | HTTP port; `0` picks a free one |
+| `SECRETS_ON_STDIN` | no | `1` takes `SERVER_API_KEY`, `MCP_SECRETS_KEY` and `DATABASE_URL` from the first line of stdin instead of the environment. The desktop app sets it. |
 | `SHUTDOWN_ON_STDIN_CLOSE` | no | `1` makes stdin EOF start the same drain as SIGTERM. The desktop app sets it so the server stops cleanly on Windows and never outlives the app. |
 | `EMBEDDED_POSTGRES_CACHE_DIR` | `$DATA_DIR/postgres-bin` | Where the Postgres binaries are downloaded and extracted (~30 MB, first start only) |
 | `EMBEDDINGS_BASE_URL` | — | OpenAI-compatible host exposing `POST /v1/embeddings`. Set, an embedding provider pointing at it (`nomic-embed-text-v1.5`, 768 dims) is created at boot. Idempotent. |
@@ -79,9 +81,25 @@ Optional:
 | `SHUTDOWN_GRACE` | `9m` | How long to keep working after SIGTERM before in-flight runs are cancelled |
 
 `DATABASE_URL`, `SERVER_API_KEY` and `MCP_SECRETS_KEY` are dropped from the
-process environment once read
-([`internal/platform/runtime/envscrub.go`](internal/platform/runtime/envscrub.go))
-so an agent's child process cannot reach them.
+process environment once read (`cmd/agent-server/stdin.go`,
+[`internal/platform/runtime/envscrub.go`](internal/platform/runtime/envscrub.go))
+so no child process inherits them.
+
+### Secrets on stdin
+
+A process's initial environment and argv stay readable to every process of the
+same user for as long as it lives; dropping a variable later does not change
+that, except on Linux, where the server also makes itself undumpable. With
+`SECRETS_ON_STDIN=1` the parent writes one JSON line first:
+
+```json
+{"server_api_key": "…", "mcp_secrets_key": "…", "database_url": "optional"}
+```
+
+The line alone counts then: variables of those names are ignored. Stdin must be
+a pipe; its closing afterwards is still what `SHUTDOWN_ON_STDIN_CLOSE` watches.
+Plain environment variables keep working for `make dev`, Docker and self-hosted
+starts, with that exposure on macOS.
 
 `resources/config.yml` substitutes further `${VAR}` values, all optional and
 feature-scoped: the `MOBILE_*` Appium/device-agent settings, the agent-CLI
@@ -170,7 +188,13 @@ on a free loopback port: data in `$DATA_DIR/postgres`, binaries in
 migration 133 (which drops the multi-tenant schema and cannot be undone), the
 stopped cluster is copied to `$DATA_DIR/postgres-backup-pre-133`; to go back,
 put that copy in place of `$DATA_DIR/postgres`. A `DATABASE_URL` database gets
-no such copy. Postgres stops after the HTTP
+no such copy. The password is random on every start, held in the
+server's memory, and set before the cluster starts through a single-user
+backend; a clean stop puts the default one back, which is what an older build
+knows. `psql` with the default password therefore works on a stopped
+installation's copy, not on a running server. On Windows, and when that backend
+cannot run, the default password stays. `$DATA_DIR/postgres.lock` keeps a second
+server (`cmd/migrate` included) off a data directory in use. Postgres stops after the HTTP
 shutdown drain, and a stale `postmaster.pid` left by a crash is cleared on the
 next start.
 
