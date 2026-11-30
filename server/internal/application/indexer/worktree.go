@@ -59,11 +59,11 @@ func worktreeChanges(ctx context.Context, root, head string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	indexPath, err := OutputIn(root, exec.CommandContext(ctx, "git", "rev-parse", "--git-path", "index"))
+	gitDir, err := OutputIn(root, exec.CommandContext(ctx, "git", "rev-parse", "--absolute-git-dir"))
 	if err != nil {
 		return nil, err
 	}
-	written := indexWritten(root, strings.TrimRight(string(indexPath), "\r\n"))
+	written := indexWritten(strings.TrimRight(string(gitDir), "\r\n"))
 
 	var changed []string
 	seen := make(map[string]struct{})
@@ -87,7 +87,11 @@ func worktreeChanges(ctx context.Context, root, head string) ([]string, error) {
 		}
 	}
 
-	dirs := newRealDirs(root)
+	dirs, err := newRealDirs(root)
+	if err != nil {
+		return nil, err
+	}
+	defer dirs.close()
 	var unmatched []indexEntry
 	for _, e := range entries {
 		switch {
@@ -163,18 +167,34 @@ const (
 // As for git, a tracked path that lies beyond one is not the tracked file.
 type realDirs struct {
 	root  string
+	top   *os.Root
 	known map[string]bool
+
+	// The index is sorted, so the files of one directory come together.
+	dir     string
+	current *os.Root
 }
 
-func newRealDirs(root string) *realDirs {
-	return &realDirs{root: root, known: map[string]bool{".": true}}
+func (d *realDirs) close() {
+	if d.current != nil {
+		d.current.Close()
+	}
+	d.top.Close()
+}
+
+func newRealDirs(root string) (*realDirs, error) {
+	top, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	return &realDirs{root: root, top: top, known: map[string]bool{".": true}}, nil
 }
 
 func (d *realDirs) real(dir string) bool {
 	ok, seen := d.known[dir]
 	if !seen {
 		if d.real(path.Dir(dir)) {
-			info, err := os.Lstat(filepath.Join(d.root, filepath.FromSlash(dir)))
+			info, err := d.top.Lstat(filepath.FromSlash(dir))
 			ok = err == nil && info.IsDir()
 		}
 		d.known[dir] = ok
@@ -186,7 +206,21 @@ func (d *realDirs) lstat(rel string) (os.FileInfo, error) {
 	if !filepath.IsLocal(filepath.FromSlash(rel)) || !d.real(path.Dir(rel)) {
 		return nil, workspace.ErrOutsideRoot
 	}
-	return os.Lstat(filepath.Join(d.root, filepath.FromSlash(rel)))
+	dir, name := path.Split(rel)
+	if dir == "" {
+		return d.top.Lstat(name)
+	}
+	if dir != d.dir {
+		next, err := d.top.OpenRoot(filepath.FromSlash(dir))
+		if err != nil {
+			return nil, err
+		}
+		if d.current != nil {
+			d.current.Close()
+		}
+		d.dir, d.current = dir, next
+	}
+	return d.current.Lstat(name)
 }
 
 func matchFile(dirs *realDirs, e indexEntry, written int64) fileMatch {
@@ -209,7 +243,7 @@ func matchFile(dirs *realDirs, e indexEntry, written int64) fileMatch {
 		return fileMatches
 	}
 	if link {
-		target, err := os.Readlink(filepath.Join(root, filepath.FromSlash(e.path)))
+		target, err := dirs.top.Readlink(filepath.FromSlash(e.path))
 		if err == nil && blobSHA(e.sha, int64(len(target)), strings.NewReader(target)) == e.sha {
 			return fileMatches
 		}
@@ -262,7 +296,11 @@ func convertedDiffers(ctx context.Context, root string, entries []indexEntry) []
 		return entries
 	}
 	autocrlf := false
-	if out, err := OutputIn(root, exec.CommandContext(ctx, "git", "config", "--get", "core.autocrlf")); err == nil {
+	// One setting, read with its own time limit: the command takes nothing from
+	// the request, its context included.
+	configCtx, cancel := context.WithTimeout(context.Background(), gitQueryTimeout)
+	defer cancel()
+	if out, err := OutputIn(root, exec.CommandContext(configCtx, "git", "config", "--get", "core.autocrlf")); err == nil {
 		v := strings.ToLower(strings.TrimSpace(string(out)))
 		autocrlf = v == "input" || v == "true" || v == "yes" || v == "on" || v == "1"
 	}
@@ -426,11 +464,13 @@ func submoduleChanged(ctx context.Context, root string, e indexEntry) bool {
 
 // indexWritten is the second the index was written in; 0 means unknown, and
 // every file is then compared by content.
-func indexWritten(root, path string) int64 {
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(root, path)
+func indexWritten(gitDir string) int64 {
+	dir, err := os.OpenRoot(gitDir)
+	if err != nil {
+		return 0
 	}
-	info, err := os.Stat(path)
+	defer dir.Close()
+	info, err := dir.Stat("index")
 	if err != nil {
 		return 0
 	}
