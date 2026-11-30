@@ -3,8 +3,8 @@ package indexer
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"os"
-	"path/filepath"
+
+	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 )
 
 type FileChangeSet struct {
@@ -15,7 +15,7 @@ type FileChangeSet struct {
 }
 
 func HashFile(root, relPath string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(root, relPath))
+	data, err := workspace.ReadFileContained(root, relPath)
 	if err != nil {
 		return "", err
 	}

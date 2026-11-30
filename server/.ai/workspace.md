@@ -168,3 +168,7 @@ indexable extension. Generated code and mocks (mock/generated directories, `mock
 `*.pb.go`, `*_gen.go`, `// Code generated ... DO NOT EDIT.` and `@generated` headers, ...)
 are left out unless `indexer.index_generated` is `true`. Files that leave the list drop
 their chunks on the next incremental pass.
+
+A listed file whose links lead out of the repository is not read or indexed
+(`workspace.OpenContained` and its siblings); links that stay inside are followed.
+Every reader that joins a listed path onto a root goes through them.

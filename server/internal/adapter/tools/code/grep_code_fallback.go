@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/makifbaysal/tasktrooper/server/internal/application/mapper"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/prompt"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 )
 
@@ -70,7 +70,7 @@ func searchWithoutRipgrep(ctx context.Context, root, searchPath string, args gre
 		if glob != nil && !globMatches(glob, args.Glob, rel) {
 			continue
 		}
-		matches = append(matches, grepFile(filepath.Join(root, filepath.FromSlash(rel)), rel, re, maxResults-len(matches))...)
+		matches = append(matches, grepFile(root, rel, re, maxResults-len(matches))...)
 		if len(matches) >= maxResults {
 			break
 		}
@@ -78,12 +78,12 @@ func searchWithoutRipgrep(ctx context.Context, root, searchPath string, args gre
 	return matches, nil
 }
 
-func grepFile(fullPath, rel string, re *regexp.Regexp, limit int) []grepMatch {
-	info, err := os.Stat(fullPath)
+func grepFile(root, rel string, re *regexp.Regexp, limit int) []grepMatch {
+	info, err := workspace.StatContained(root, rel)
 	if err != nil || info.Size() > fallbackMaxFileSize {
 		return nil
 	}
-	data, err := os.ReadFile(fullPath)
+	data, err := workspace.ReadFileContained(root, rel)
 	if err != nil || bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0 {
 		return nil
 	}

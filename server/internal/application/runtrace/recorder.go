@@ -6,15 +6,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
-	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
+	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 	"github.com/makifbaysal/tasktrooper/server/internal/port"
 )
@@ -360,16 +359,17 @@ func stateOf(root, rel string) fileState {
 	if !filepath.IsAbs(rel) {
 		abs = filepath.Join(root, rel)
 	}
-	if !within(root, abs) {
+	name, err := filepath.Rel(root, abs)
+	if err != nil {
 		return fileState{}
 	}
-	info, err := os.Lstat(abs)
+	info, err := workspace.LstatContained(root, name)
 	if err != nil || info.IsDir() {
 		return fileState{}
 	}
 	st := fileState{exists: true, size: info.Size()}
 	if info.Mode().IsRegular() && info.Size() <= maxHashBytes {
-		if f, err := os.Open(abs); err == nil {
+		if f, err := workspace.OpenContained(root, name); err == nil {
 			h := sha256.New()
 			if _, err := io.Copy(h, f); err == nil {
 				st.hash = hex.EncodeToString(h.Sum(nil))
@@ -378,12 +378,4 @@ func stateOf(root, rel string) fileState {
 		}
 	}
 	return st
-}
-
-func within(root, abs string) bool {
-	rel, err := filepath.Rel(root, abs)
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

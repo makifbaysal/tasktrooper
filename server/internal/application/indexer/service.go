@@ -3,7 +3,6 @@ package indexer
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -16,6 +15,7 @@ import (
 	"github.com/makifbaysal/tasktrooper/server/internal/application/chunker"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/graph"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/mapper"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 	"github.com/makifbaysal/tasktrooper/server/internal/port"
 	"github.com/rs/zerolog/log"
@@ -877,7 +877,7 @@ func (s *Service) stampIndexCommit(ctx context.Context, index *domain.WorkspaceI
 }
 
 func GitHeadSHA(root string) string {
-	out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
+	out, err := OutputIn(root, exec.Command("git", "rev-parse", "HEAD"))
 	if err != nil {
 		return ""
 	}
@@ -885,8 +885,7 @@ func GitHeadSHA(root string) string {
 }
 
 func (s *Service) processFile(root, relPath string) ([]domain.WorkspaceChunk, []domain.WorkspaceSymbol, []domain.WorkspaceEdge, error) {
-	fullPath := filepath.Join(root, relPath)
-	content, err := os.ReadFile(fullPath)
+	content, err := workspace.ReadFileContained(root, relPath)
 	if err != nil {
 		return nil, nil, nil, err
 	}

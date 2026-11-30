@@ -1,12 +1,13 @@
 package indexer
 
 import (
+	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/makifbaysal/tasktrooper/server/internal/application/mapper"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 )
 
 var indexableExtensions = map[string]struct{}{
@@ -45,7 +46,14 @@ func WalkIndexableFiles(root string, opts IndexWalkOptions) ([]string, error) {
 		if !isIndexableExt(rel) {
 			continue
 		}
-		if !opts.IncludeGenerated && (IsGeneratedOrMockPath(rel) || hasGeneratedHead(filepath.Join(root, rel))) {
+		if !opts.IncludeGenerated && IsGeneratedOrMockPath(rel) {
+			continue
+		}
+		generated, err := hasGeneratedHead(root, rel)
+		if errors.Is(err, workspace.ErrOutsideRoot) {
+			continue
+		}
+		if !opts.IncludeGenerated && generated {
 			continue
 		}
 		filtered = append(filtered, rel)
@@ -53,15 +61,15 @@ func WalkIndexableFiles(root string, opts IndexWalkOptions) ([]string, error) {
 	return filtered, nil
 }
 
-func hasGeneratedHead(full string) bool {
-	f, err := os.Open(full)
+func hasGeneratedHead(root, rel string) (bool, error) {
+	f, err := workspace.OpenContained(root, rel)
 	if err != nil {
-		return false
+		return false, err
 	}
 	defer f.Close()
 	buf := make([]byte, generatedHeadBytes)
 	n, _ := io.ReadFull(f, buf)
-	return HasGeneratedMarker(buf[:n])
+	return HasGeneratedMarker(buf[:n]), nil
 }
 
 func isIndexableExt(path string) bool {
