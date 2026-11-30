@@ -111,18 +111,23 @@ func prepareWorkspace(c *call) (any, *rpcError) {
 		return nil, failure(codeInternal, "could not create %s: %v", filepath.Dir(dir), err)
 	}
 
+	unlock, callErr := lockCheckout(c.ctx, dir)
+	if callErr != nil {
+		return nil, callErr
+	}
+	defer unlock()
+
 	cloned := false
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-		if _, err := os.Stat(dir); err == nil {
+		if _, err := os.Lstat(dir); err == nil {
 			// A directory that is not a git repository. Refused rather than
 			// cleared: it is somebody's folder, and deleting a user's files to
 			// make room is not a decision a runner gets to make.
 			return nil, failure(codeBadRequest, "%s exists and is not a git repository; move it aside first", rel)
 		}
-		if callErr := gitClone(c, p, dir); callErr != nil {
+		if cloned, callErr = cloneInto(c, p, dir); callErr != nil {
 			return nil, callErr
 		}
-		cloned = true
 	} else if callErr := gitFetch(c, p, dir); callErr != nil {
 		return nil, callErr
 	}
