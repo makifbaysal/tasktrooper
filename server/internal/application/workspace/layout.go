@@ -17,12 +17,15 @@ const reposDirName = "repos"
 // Creating a checkout and reaping one live in different packages, so both
 // derive the path here: a reaper that derived it even slightly differently
 // would either miss directories forever or remove the wrong one.
+//
+// A checkout that has become a link out of the workspace root is refused: runs
+// write in it, and everything built on this path trusts that it is the task's.
 func TaskDir(configuredRoot string, taskID uuid.UUID) (string, error) {
 	root, err := ResolveRoot(configuredRoot)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, "task-"+taskID.String()), nil
+	return ResolveWithinRoot(root, "task-"+taskID.String())
 }
 
 // ReposDir is where the mirror clones live: <root>/repos.

@@ -3,6 +3,7 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -123,16 +124,37 @@ func isShortNameAlias(key, name string) bool {
 // symlink or junction to .git, an alias this code does not know about. It
 // compares by file identity, so it only speaks about entries that exist.
 func checkEditableOnDisk(absRoot, abs string, segs []string) error {
-	rootInfo, err := os.Stat(absRoot)
-	if err != nil {
+	root, err := os.OpenRoot(absRoot)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if info, err := os.Stat(abs); err == nil && os.SameFile(info, rootInfo) {
+	if err != nil {
+		return fmt.Errorf("open workspace root: %w", err)
+	}
+	defer root.Close()
+	realRoot, err := evalExisting(absRoot)
+	if err != nil {
+		return fmt.Errorf("resolve workspace root: %w", err)
+	}
+	rootInfo, err := root.Stat(".")
+	if err != nil {
+		return fmt.Errorf("stat workspace root: %w", err)
+	}
+	if info, err := statResolved(root, realRoot, abs); err != nil {
+		return err
+	} else if info != nil && os.SameFile(info, rootInfo) {
 		return ErrWorkspaceRoot
 	}
 	var protected []os.FileInfo
 	for _, name := range protectedNames {
-		if info, err := os.Stat(filepath.Join(absRoot, name)); err == nil {
+		info, err := statResolved(root, realRoot, filepath.Join(absRoot, name))
+		if errors.Is(err, ErrOutsideRoot) {
+			continue // a .git that links out is unreachable: so is every path into it
+		}
+		if err != nil {
+			return err
+		}
+		if info != nil {
 			protected = append(protected, info)
 		}
 	}
@@ -142,8 +164,11 @@ func checkEditableOnDisk(absRoot, abs string, segs []string) error {
 	cur := absRoot
 	for _, seg := range segs {
 		cur = filepath.Join(cur, seg)
-		info, err := os.Stat(cur)
+		info, err := statResolved(root, realRoot, cur)
 		if err != nil {
+			return err
+		}
+		if info == nil {
 			return nil
 		}
 		for _, p := range protected {
@@ -153,6 +178,26 @@ func checkEditableOnDisk(absRoot, abs string, segs []string) error {
 		}
 	}
 	return nil
+}
+
+// statResolved is nil for an entry that does not exist. The links are resolved
+// before the root is asked, because os.Root would refuse an absolute one that
+// points at a protected entry of this same workspace, which is the one this
+// check exists to recognise.
+func statResolved(root *os.Root, realRoot, path string) (os.FileInfo, error) {
+	target, err := evalExisting(path)
+	if err != nil {
+		return nil, nil
+	}
+	rel, err := filepath.Rel(realRoot, target)
+	if err != nil || !filepath.IsLocal(rel) {
+		return nil, fmt.Errorf("%q: %w", path, ErrOutsideRoot)
+	}
+	info, err := root.Stat(rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return info, err
 }
 
 func isRootItself(absRoot, abs string) bool {

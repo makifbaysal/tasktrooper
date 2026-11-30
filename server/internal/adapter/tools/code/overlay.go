@@ -2,9 +2,7 @@ package code
 
 import (
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -12,6 +10,7 @@ import (
 	"github.com/makifbaysal/tasktrooper/server/internal/application/chunker"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/indexer"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/registry"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 )
 
@@ -68,8 +67,8 @@ func buildOverlay(ctx context.Context, kit *ToolKit, idx domain.WorkspaceIndex) 
 		if !indexer.IsIndexablePath(rel) {
 			continue
 		}
-		if _, statErr := os.Stat(filepath.Join(root, rel)); statErr != nil {
-			continue // deleted: stale-filter only, nothing to parse
+		if _, statErr := workspace.StatContained(root, rel); statErr != nil {
+			continue // deleted or leading out of the workspace: stale-filter only, nothing to parse
 		}
 		if len(ov.live) < maxOverlayParseFiles {
 			ov.live = append(ov.live, rel)
@@ -135,7 +134,7 @@ func (o *workspaceOverlay) liveChunks() []chunker.Chunk {
 	}
 	o.parsed = true
 	for _, rel := range o.live {
-		content, err := os.ReadFile(filepath.Join(o.root, rel))
+		content, err := workspace.ReadFileContained(o.root, rel)
 		if err != nil {
 			continue
 		}
@@ -202,7 +201,7 @@ func (o *workspaceOverlay) liveEdges() []domain.WorkspaceEdge {
 		byFile[ch.FilePath] = append(byFile[ch.FilePath], ch)
 	}
 	for _, rel := range o.live {
-		content, err := os.ReadFile(filepath.Join(o.root, rel))
+		content, err := workspace.ReadFileContained(o.root, rel)
 		if err != nil {
 			continue
 		}

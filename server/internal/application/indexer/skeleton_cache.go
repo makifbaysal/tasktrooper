@@ -6,10 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"sync"
+
+	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 )
 
 // skeletonCacheEntries bounds the cache: one entry per workspace an index is
@@ -79,7 +79,7 @@ func worktreeFingerprint(ctx context.Context, root string) (string, bool) {
 	slices.Sort(dirty)
 	h := sha256.New()
 	for _, rel := range dirty {
-		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
+		info, err := workspace.LstatContained(root, rel)
 		if err != nil {
 			fmt.Fprintf(h, "%s\x00-\x00", rel)
 			continue

@@ -641,7 +641,8 @@ func writeReleaseRun(root, callID, scriptsDir string, secrets map[string]string)
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return files, noop, failure(codeInternal, "could not create the signing material directory: %v", err)
 	}
-	files.wrapper = filepath.Join(scriptsDir, name+".sh")
+	files.name = name + ".sh"
+	files.wrapper = filepath.Join(scriptsDir, files.name)
 	files.workdir = filepath.Join(dir, releaseWorkDirName)
 	remove := func() {
 		if err := os.RemoveAll(dir); err != nil {
@@ -733,6 +734,7 @@ func writeReleaseRun(root, callID, scriptsDir string, secrets map[string]string)
 type releaseFiles struct {
 	secrets string
 	wrapper string
+	name    string
 	// workdir is the script's own scratch directory, handed to it as
 	// TT_RELEASE_WORKDIR so everything it decodes is inside this run's 0700
 	// directory and inside the two things that clean that up.
@@ -1003,8 +1005,13 @@ func releaseSecretParts(value string) []string {
 func runRelease(ctx context.Context, c *call, p *preparedRelease, files releaseFiles) (any, *rpcError) {
 	// The wrapper is exec'd directly through its own shebang — no interpreter
 	// named here, because this package never runs a shell. See the file header.
-	cmd := exec.Command(files.wrapper, p.script, p.channel, files.secrets)
-	cmd.Dir = p.project
+	//
+	// Started by its generated name from the directory it was written into, so
+	// nothing a call sent is part of the program's name. `$0` is then relative,
+	// and both of its readers resolve it from this directory: the wrapper's own
+	// rm, and the release script's cd to its project, before any other cd.
+	cmd := exec.Command("./"+files.name, p.script, p.channel, files.secrets)
+	cmd.Dir = filepath.Dir(p.script)
 	// The child's WHOLE environment, built from an allowlist by releaseEnviron
 	// rather than inherited. Two things have to stay true on this line: the
 	// signing material is not here (see the file header), and neither is
