@@ -64,6 +64,10 @@ type Options struct {
 	// GitHubRunner runs this computer's GitHub Actions runners for a cloud
 	// (ghrunner.*). Nil without a data directory.
 	GitHubRunner GitHubRunnerHost
+	// Local and Board carry board runs out on this computer. Nil without a
+	// data directory; board.* is then unsupported.
+	Local LocalCalls
+	Board BoardRuns
 }
 
 type route struct {
@@ -78,6 +82,8 @@ type Handler struct {
 	redact  func([]byte) []byte
 	routes  map[string]route
 	runners GitHubRunnerHost
+	local   LocalCalls
+	board   BoardRuns
 
 	mu      sync.Mutex
 	streams map[string]string
@@ -90,6 +96,8 @@ func NewHandler(svc *executor.Service, opts Options) *Handler {
 		version: opts.Version,
 		redact:  newRedactor(opts.Secrets...),
 		runners: opts.GitHubRunner,
+		local:   opts.Local,
+		board:   opts.Board,
 		streams: make(map[string]string),
 	}
 	h.routes = map[string]route{
@@ -118,6 +126,11 @@ func NewHandler(svc *executor.Service, opts Options) *Handler {
 		PathGitHubRunnerStatus:  {http.MethodPost, h.ghRunnerStatus},
 		PathGitHubRunnerStop:    {http.MethodPost, h.ghRunnerStop},
 	}
+	if h.local != nil && h.board != nil {
+		h.routes[PathLocalNext] = route{http.MethodPost, h.localNext}
+		h.routes[PathBoardOffer] = route{http.MethodPost, h.boardOffer}
+		h.routes[PathBoardStop] = route{http.MethodPost, h.boardStop}
+	}
 	return h
 }
 
@@ -125,6 +138,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !h.authorized(r) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="tasktrooper-executor"`)
 		h.writeError(w, &executor.Failure{Code: codeUnauthorized, Message: "a valid bearer token is required"})
+		return
+	}
+	if h.local != nil && r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, PathLocalReply) {
+		h.localReply(w, r)
 		return
 	}
 	route, ok := h.routes[r.URL.Path]
@@ -153,12 +170,15 @@ type healthResponse struct {
 	Protocol   int      `json:"protocol"`
 	ActiveRuns int      `json:"active_runs"`
 	LocalTools []string `json:"local_tools,omitempty"`
+	// BoardRuns: board.offer is served here.
+	BoardRuns bool `json:"board_runs,omitempty"`
 }
 
 func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 	h.writeJSON(w, http.StatusOK, healthResponse{
 		OK: true, Version: h.version, Protocol: executor.ProtocolVersion, ActiveRuns: h.svc.ActiveRuns(),
 		LocalTools: h.svc.LocalToolNames(),
+		BoardRuns:  h.board != nil,
 	})
 }
 

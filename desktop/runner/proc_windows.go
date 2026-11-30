@@ -130,6 +130,19 @@ func killProcessGroup(g *processGroup, _ time.Duration, exited <-chan struct{}) 
 	g.plat.kill(g.cmd.Process.Pid)
 }
 
+// endProcessGroup is killProcessGroup: ending the job ends all of it.
+func endProcessGroup(g *processGroup, grace time.Duration, exited <-chan struct{}) {
+	killProcessGroup(g, grace, exited)
+}
+
+func endGroup(int, time.Duration) {}
+
+func termGroup(int) {}
+
+// processStarted is never asked for here: a runner that dies closes its jobs,
+// and those take the sessions with them.
+func processStarted(int) string { return "" }
+
 // killProcessTree is killProcessGroup for a long-lived helper the caller has
 // already asked to stop through its own channel.
 func killProcessTree(g *processGroup) {

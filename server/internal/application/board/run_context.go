@@ -34,6 +34,9 @@ type runContextBlocks struct {
 // itself; one after another they were most of a run's start-up time. Every
 // goroutine writes its own field, so the struct needs no lock.
 func (r *Runner) gatherRunContext(ctx, runCtx context.Context, job RunJob, wf domain.Workflow, agentID uuid.UUID, repoName, taskWorkspace string) runContextBlocks {
+	if r.local != nil {
+		return r.local.RunContext().blocks(r.taskComments(ctx, job))
+	}
 	var b runContextBlocks
 	var g errgroup.Group
 	if r.perfStore != nil {

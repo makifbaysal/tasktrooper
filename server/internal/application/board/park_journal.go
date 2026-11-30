@@ -15,6 +15,14 @@ import (
 type ParkJournal struct {
 	events port.BoardEventStore
 	spans  port.TaskColumnSpanStore
+	// forward records the park where the board is, for a run on a member's
+	// computer.
+	forward func(ctx context.Context, from domain.TaskColumn, resource, reason string)
+}
+
+// ForwardParks is the journal of a run on a member's computer.
+func ForwardParks(fn func(ctx context.Context, from domain.TaskColumn, resource, reason string)) *ParkJournal {
+	return &ParkJournal{forward: fn}
 }
 
 func NewParkJournal(events port.BoardEventStore, spans port.TaskColumnSpanStore) *ParkJournal {
@@ -22,6 +30,10 @@ func NewParkJournal(events port.BoardEventStore, spans port.TaskColumnSpanStore)
 }
 
 func (j *ParkJournal) Record(ctx context.Context, repositoryID uuid.UUID, task domain.BoardTask, from domain.TaskColumn, resource, reason string) {
+	if j != nil && j.forward != nil {
+		j.forward(ctx, from, resource, reason)
+		return
+	}
 	if j == nil || j.events == nil {
 		return
 	}

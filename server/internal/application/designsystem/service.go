@@ -772,31 +772,47 @@ func (s *Service) ApproveForTask(ctx context.Context, taskID uuid.UUID) []domain
 // ContextNote is the design system block every board run in the repository
 // carries; "" when the repository follows none.
 func (s *Service) ContextNote(ctx context.Context, repositoryID uuid.UUID, showTool bool) string {
+	return RenderNote(s.Note(ctx, repositoryID), showTool)
+}
+
+// Note is what ContextNote renders; nil when the repository follows no design
+// system.
+func (s *Service) Note(ctx context.Context, repositoryID uuid.UUID) *domain.DesignNote {
 	eff, err := s.Effective(ctx, repositoryID)
 	if err != nil || eff.Empty() {
-		return ""
+		return nil
 	}
-	in := contextNoteInput{
+	note := domain.DesignNote{
 		BaseVersion:  domain.DesignSystemLabel(eff.Base),
 		LayerVersion: domain.DesignSystemLabel(eff.Layer),
 		Ambiguous:    eff.Ambiguous,
-		ShowTool:     showTool,
 	}
 	if eff.Project != nil {
-		in.ProjectName = eff.Project.Name
+		note.ProjectName = eff.Project.Name
 	}
 	var parts []string
 	if eff.Base != nil && eff.Base.DesignMD != "" {
 		parts = append(parts, eff.Base.DesignMD)
 	}
 	if eff.Layer != nil {
-		in.LayerRationale = eff.Layer.Rationale
+		note.LayerRationale = eff.Layer.Rationale
 		if eff.Layer.DesignMD != "" {
 			parts = append(parts, eff.Layer.DesignMD)
 		}
 	}
-	in.Excerpt, in.Truncated = truncateRunes(strings.Join(parts, "\n\n"), contextExcerptRunes)
-	return strings.TrimRight(contextNoteKey.Render(in), "\n")
+	note.Excerpt, note.Truncated = truncateRunes(strings.Join(parts, "\n\n"), contextExcerptRunes)
+	return &note
+}
+
+func RenderNote(n *domain.DesignNote, showTool bool) string {
+	if n == nil {
+		return ""
+	}
+	return strings.TrimRight(contextNoteKey.Render(contextNoteInput{
+		ProjectName: n.ProjectName, BaseVersion: n.BaseVersion, LayerVersion: n.LayerVersion,
+		LayerRationale: n.LayerRationale, Excerpt: n.Excerpt, Truncated: n.Truncated,
+		Ambiguous: n.Ambiguous, ShowTool: showTool,
+	}), "\n")
 }
 
 func truncateRunes(s string, max int) (string, bool) {

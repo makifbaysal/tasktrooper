@@ -218,6 +218,14 @@ type Runner struct {
 	bgCancel          context.CancelFunc
 	bgStopped         bool
 	bgWG              sync.WaitGroup
+
+	// A run a member's computer carries out for the cloud (local_run.go); nil
+	// on every server, where none of these is consulted.
+	local            LocalSession
+	workspaces       port.WorkspacePreparer
+	remoteToolchains port.RemoteToolchainDetector
+	people           TaskAssigneeResolver
+	postRun          remotePostRun
 }
 
 const runHeartbeat = 10 * time.Second
@@ -399,7 +407,7 @@ func (r *Runner) detectToolchain(ctx context.Context, job RunJob, workDir string
 // The task's own component decides, else every active component of the
 // repository; an unscanned project or a failed lookup keeps every skill.
 func (r *Runner) skillsInProjectStack(ctx context.Context, job RunJob, skills []domain.Skill, stacks []domain.TechStack) []domain.Skill {
-	if r.projectModel == nil || len(stacks) == 0 {
+	if r.projectModel == nil || r.local != nil || len(stacks) == 0 {
 		return skills
 	}
 	var ids []uuid.UUID
@@ -779,9 +787,11 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 	}
 
 	dispatchedIn := job.Task.Column
-	job.Task = r.enterWorkingColumn(ctx, job)
-	if job.Task.Column != dispatchedIn {
-		job.EnteredFrom = dispatchedIn
+	if r.local == nil {
+		job.Task = r.enterWorkingColumn(ctx, job)
+		if job.Task.Column != dispatchedIn {
+			job.EnteredFrom = dispatchedIn
+		}
 	}
 	wf := r.workflowFor(ctx, job.Task.TaskType)
 
@@ -821,14 +831,41 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 	workDir := rootPath
 	taskWorkspace := ""
 	taskBranch := ""
-	if r.git != nil {
+	remoteMember := ""
+	var remoteCO *remoteCheckout
+	remotePath := ""
+	remoteRun := r.local != nil
+	if remoteRun {
+		// The checkout, the branch cut and every commit/push belong to the
+		// runner beside this process. taskWorkspace stays "" on purpose: every
+		// downstream diff/verify/PR/commit/advance step below is gated on
+		// taskWorkspace != "", which is the half of a run that happens in this
+		// process's own checkout.
+		member, memberErr := r.resolveMember(ctx, job.Task.ID, job.Run.AgentID)
+		if memberErr != nil {
+			return fail(memberErr)
+		}
+		prepared, prepErr := r.prepareRemoteWorkspace(ctx, member, repoRec, job.Task)
+		if prepErr != nil {
+			if block, ok := domain.RunnerBlockOf(prepErr); ok {
+				return r.parkOrGiveUpOnRunner(ctx, job, run, agentRec, block, fail)
+			}
+			return fail(prepErr)
+		}
+		workDir = prepared.Rel
+		taskBranch = prepared.Branch
+		remoteMember = member
+		remoteCO = r.probeRemoteCheckout(ctx, member, prepared, repoRec, job.Task, wf)
+		remotePath = prepared.Path
+		run.WorkspacePath = r.local.WorkspaceKey(prepared.Rel)
+	} else if r.git != nil {
 		if err := r.ensureWorkingCopy(ctx, repoRec, rootPath); err != nil {
 			return fail(err)
 		}
 	} else if err := workspace.EnsureDir(rootPath); err != nil {
 		return fail(err)
 	}
-	if r.git != nil && r.workspaceRoot != "" && r.git.HasGit(rootPath) {
+	if !remoteRun && r.git != nil && r.workspaceRoot != "" && r.git.HasGit(rootPath) {
 		wsPath, wsPathErr := workspace.TaskDir(r.workspaceRoot, job.Task.ID)
 		if wsPathErr != nil {
 			return fail(fmt.Errorf("task workspace path could not be resolved, agent was not started: %w", wsPathErr))
@@ -852,7 +889,7 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 	}
 
 	skillDelivery := prompt.SkillsInPrompt
-	if flavor, isCLI := cliFlavor(agentRec.ProviderType); isCLI {
+	if flavor, isCLI := cliFlavor(agentRec.ProviderType); isCLI && !remoteRun {
 		if err := agentfs.Exclude(workDir); err != nil {
 			return fail(fmt.Errorf("agent catalog could not be excluded from git, agent was not started: %w", err))
 		}
@@ -896,12 +933,22 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 	if taskBranch != "" {
 		runCtx = registry.ContextWithBranch(runCtx, taskBranch)
 	}
-	sessionEnv := withoutGitHubLogin(agentRec, r.detectToolchain(runCtx, job, workDir))
-	runCtx = registry.ContextWithSessionEnv(runCtx, sessionEnv)
-	if overlay := toolchain.Default.Overlay(workDir); len(overlay.Env) > 0 || len(overlay.Warnings) > 0 {
-		runCtx = registry.ContextWithTaskEnv(runCtx, overlay.Env)
-		for _, w := range overlay.Warnings {
-			log.Warn().Str("task_id", job.Task.ID.String()).Str("workspace", workDir).Msg("toolchain: " + w)
+	var sessionEnv map[string]string
+	if remoteRun {
+		// Resolved by the runner that holds the checkout: workDir is relative
+		// to its root, so this process's own overlay would resolve nothing.
+		sessionEnv = withoutGitHubLogin(agentRec, r.detectRemoteToolchain(runCtx, remoteMember, workDir))
+		runCtx = registry.ContextWithSessionEnv(runCtx, sessionEnv)
+		runCtx = agent.ContextWithRemoteRun(runCtx, remoteMember)
+		runCtx = agent.ContextWithPlatformBranch(runCtx, remoteCO.platformBranch())
+	} else {
+		sessionEnv = withoutGitHubLogin(agentRec, r.detectToolchain(runCtx, job, workDir))
+		runCtx = registry.ContextWithSessionEnv(runCtx, sessionEnv)
+		if overlay := toolchain.Default.Overlay(workDir); len(overlay.Env) > 0 || len(overlay.Warnings) > 0 {
+			runCtx = registry.ContextWithTaskEnv(runCtx, overlay.Env)
+			for _, w := range overlay.Warnings {
+				log.Warn().Str("task_id", job.Task.ID.String()).Str("workspace", workDir).Msg("toolchain: " + w)
+			}
 		}
 	}
 	requestID := registry.RequestIDFromContext(ctx)
@@ -935,9 +982,14 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 		}()
 	}
 
-	traceRec := r.startRunTrace(runCtx, job, workDir, taskWorkspace, taskBranch, dispatchedIn)
+	var traceRec *runtrace.Recorder
+	if remoteRun {
+		traceRec = r.startRemoteRunTrace(runCtx, job, remoteCO, remotePath, workDir, taskBranch, dispatchedIn)
+	} else {
+		traceRec = r.startRunTrace(runCtx, job, workDir, taskWorkspace, taskBranch, dispatchedIn)
+	}
 	runCtx = runtrace.WithRecorder(runCtx, traceRec)
-	defer r.finishRunTrace(ctx, traceRec)
+	defer r.finishRunTraceAt(ctx, traceRec, remoteCO)
 
 	systemPrompt := prompt.BuildSystemPromptFor(agentRec, enabledSkills, techStacks, ruleTexts, r.language(runCtx), skillDelivery)
 	criteriaItems := r.criteriaForRun(runCtx, job, wf)
@@ -961,6 +1013,8 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 			err = r.failRunNoPR(ctx, job, run, prErr)
 			return err
 		}
+	} else if remoteRun && wf.Has(job.Task.Column, domain.BehaviourRequirePRForReview) {
+		prMsg = r.remoteReviewPRContext(ctx, job)
 	}
 	blocks := r.gatherRunContext(ctx, runCtx, job, wf, agentRec.ID, repoRec.Name, taskWorkspace)
 	scoreMsg, kpiMsg, memMsg, diffMsg := blocks.score, blocks.kpi, blocks.memory, blocks.diff
@@ -984,7 +1038,20 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 		prevFailuresMsg = previousRunFailuresMessage(prevRuns, run.ID)
 		resumeCLISession = latestCLISession(prevRuns, run.ID, job.Run.AgentID, agentRec.ProviderType)
 		if resumeCLISession == "" && job.isRevision() && agentRec.ProviderType == domain.LLMProviderClaudeCode {
-			resumeCLISession = revisionCLISession(blocks.prevRuns, run.ID, job.Run.AgentID, workDir)
+			at := workDir
+			if r.local != nil {
+				at = run.WorkspacePath
+			}
+			resumeCLISession = revisionCLISession(blocks.prevRuns, run.ID, job.Run.AgentID, at)
+		}
+		// This very run, given back by the computer that started it.
+		if r.local != nil && job.Run.CLISessionID != "" && job.Run.CLIProvider == agentRec.ProviderType {
+			resumeCLISession = job.Run.CLISessionID
+		}
+		// This very run, interrupted by a restart: its session already holds
+		// the feedback a revision resume would repeat.
+		if r.local != nil && r.local.ResumeSession() != "" {
+			resumeCLISession = r.local.ResumeSession()
 		}
 		// Every resumed revision is handed the feedback, a quota-park resume
 		// included: the park can land before the CLI ever started, leaving the
@@ -998,12 +1065,7 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 	}
 	projectDesc := repoRec.Description
 
-	policy := domain.MergeToolPolicy(r.defaultPolicy, agentRec.ToolPolicy)
-	stage, _ := wf.Stage(job.Task.Column)
-	upliftedPolicy := domain.RestrictToolsForStage(domain.UpliftWorkspaceTools(policy), stage, wf.Type)
-	if automation {
-		upliftedPolicy = domain.KeepWorkspaceWriters(upliftedPolicy, domain.UpliftWorkspaceTools(policy))
-	}
+	upliftedPolicy := r.runPolicy(agentRec, job.Task, wf, automation)
 
 	history := []domain.Message{{Role: domain.RoleSystem, Content: systemPrompt}}
 	history = append(history, domain.Message{Role: domain.RoleSystem, Content: prompt.SubtaskWorkspaceNote(workDir)})
@@ -1055,7 +1117,7 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 		history = append(history, domain.Message{Role: domain.RoleSystem, Content: prevFailuresMsg})
 	}
 
-	if r.indexInjector != nil && r.indexerCfg.Enabled && sessionID != uuid.Nil {
+	if r.indexInjector != nil && r.local == nil && r.indexerCfg.Enabled && sessionID != uuid.Nil {
 		topK := r.indexerCfg.TopK
 		if topK <= 0 {
 			topK = 5
@@ -1082,7 +1144,7 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 	runCtx = agent.ContextWithCLISession(runCtx, cliSession)
 	runCtx = withRunRepository(runCtx, repoRec)
 	switch {
-	case domain.RequiresHostExecutor(agentRec.ProviderType):
+	case r.hostExecuted(agentRec.ProviderType):
 		if r.executor == nil || !r.executor.Supports(agentRec.ProviderType) {
 			binary, envVar := hostExecutorHint(agentRec.ProviderType)
 			return fail(fmt.Errorf(
@@ -1111,6 +1173,10 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 			TaskKey:             job.Task.Key,
 			TaskTitle:           job.Task.Title,
 			SkillsOnDisk:        skillDelivery == prompt.SkillsOnDisk,
+			MemberUID:           remoteMember,
+			ResumeKey:           remoteResumeKey(job, agentRec, remoteMember),
+			Branch:              taskBranch,
+			PlatformBranch:      remoteCO.platformBranch(),
 		})
 		if resp.Clarification == nil {
 			resp.Clarification = questions.Request()
@@ -1133,6 +1199,9 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 		if errors.As(err, &quotaErr) {
 			return r.quotaOrPark(ctx, job, run, agentRec, prevRuns, cliSession, quotaErr, fail)
 		}
+		if block, ok := domain.RunnerParkOf(err); ok {
+			return r.parkOrGiveUpOnRunner(ctx, job, run, agentRec, block, fail)
+		}
 		var budgetErr *agent.BudgetExhaustedError
 		if errors.As(err, &budgetErr) {
 			return r.failRunOutOfBudget(ctx, job, run, taskWorkspace, taskBranch, agentRec, budgetErr)
@@ -1151,10 +1220,10 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 	buildVerified := true
 	sendBackReason := ""
 	var advisory advisoryChecks
-	if r.verifyEnabled && taskWorkspace != "" && resp.Clarification == nil && resp.ResourceBlock == nil &&
+	if r.verifyEnabled && (taskWorkspace != "" || remoteCO != nil) && resp.Clarification == nil && resp.ResourceBlock == nil &&
 		wf.Has(job.Task.Column, domain.BehaviourBuildVerify) {
 		var quotaBlock *domain.QuotaBlock
-		resp, buildVerified, quotaBlock, advisory = r.verifyAndFix(runCtx, job, agentRec, history, resp, model, upliftedPolicy, taskWorkspace)
+		resp, buildVerified, quotaBlock, advisory = r.verifyAndFixAt(runCtx, job, agentRec, history, resp, model, upliftedPolicy, taskWorkspace, remoteCO)
 		if quotaBlock != nil {
 			stampToolStats(&run, toolUsage)
 			stampTokenUsage(&run, tokenUsage)
@@ -1183,6 +1252,9 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 	}
 
 	if resp.Clarification == nil && resp.ResourceBlock == nil && r.qaSkippedTheUI(ctx, job, wf, toolUsage) {
+		if remoteRun {
+			return r.routeToHumanUATForRemoteUIEvidence(ctx, job, run)
+		}
 		err = r.failRunUngroundedQA(ctx, job, run, resp, noUIEvidenceReason)
 		return err
 	}
@@ -1281,6 +1353,8 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 			log.Info().Str("task_id", job.Task.ID.String()).Str("reason", sendBackReason).
 				Msg("hand-off: verification failed, task stays in the working column")
 		}
+	} else if remoteCO != nil && resp.Clarification == nil && resp.ResourceBlock == nil && wf.Has(job.Task.Column, domain.BehaviourCommitOnFinish) {
+		r.remoteHandOff(runCtx, job, wf, agentRec, run.Summary, remoteCO, toolUsage, buildVerified, sendBackReason)
 	}
 	r.applyAutomationOutcome(ctx, job, wf, automationOut)
 	stampCLISession(&run, cliSession.ID(), agentRec.ProviderType)
@@ -1467,6 +1541,12 @@ func cliAskPolicy(p domain.ToolPolicy, taskType domain.TaskType) domain.ToolPoli
 }
 
 func (r *Runner) openClarificationChat(ctx context.Context, job RunJob, agentRec domain.Agent, resp domain.AgentResponse, rootPath string) {
+	if r.local != nil {
+		if err := r.local.Ask(ctx, resp.Message.Content, *resp.Clarification); err != nil {
+			log.Warn().Err(err).Str("task_id", job.Task.ID.String()).Msg("the run's question could not be sent to the board")
+		}
+		return
+	}
 	if r.sessions == nil {
 		return
 	}
@@ -2011,6 +2091,49 @@ func (r *Runner) failRunUngroundedQA(ctx context.Context, job RunJob, run domain
 }
 
 var ErrUngroundedQA = errors.New("QA run executed nothing")
+
+// routeToHumanUATForRemoteUIEvidence is where a REMOTE run's QA-UI evidence
+// gate lands instead of failRunUngroundedQA: a runner without a local tool
+// surface has no browser_*, and its run can never produce the evidence the
+// gate asks for. Failing it again would loop on a check it cannot pass, so
+// the card moves to human_uat with a note, and the run completes.
+func (r *Runner) routeToHumanUATForRemoteUIEvidence(ctx context.Context, job RunJob, run domain.TaskAgentRun) error {
+	if r.taskUpdater != nil {
+		if _, err := r.taskUpdater.AddComment(ctx, job.RepositoryID, job.Task.ID, domain.CreateTaskCommentRequest{
+			AuthorType: "system",
+			Content:    remoteUIEvidenceUnavailableReason,
+		}); err != nil {
+			log.Warn().Err(err).Str("task_id", job.Task.ID.String()).Msg("remote UI evidence note failed")
+		}
+
+		column := domain.TaskColumnHumanUAT
+		agentID := job.Run.AgentID
+		if _, err := r.taskUpdater.UpdateTask(ctx, job.RepositoryID, job.Task.ID, domain.UpdateBoardTaskRequest{
+			Column:       &column,
+			Actor:        domain.TaskActorAgent,
+			ActorAgentID: &agentID,
+		}); err != nil {
+			log.Warn().Err(err).Str("task_id", job.Task.ID.String()).Msg("remote run: move to human_uat failed")
+		}
+	}
+
+	log.Info().Str("task_id", job.Task.ID.String()).Str("run_id", run.ID.String()).
+		Str("column", string(job.Task.Column)).
+		Msg("remote run: routed to human_uat, browser evidence not collectable on the assignee's computer")
+
+	run.Status = domain.TaskAgentRunStatusCompleted
+	run.Summary = truncateHead(remoteUIEvidenceUnavailableReason, 500)
+	pctx, cancel := persistCtx(ctx)
+	defer cancel()
+	if _, updateErr := r.runs.Update(pctx, run); updateErr != nil {
+		if errors.Is(updateErr, domain.ErrTaskAgentRunNotFound) {
+			log.Info().Str("run_id", run.ID.String()).Msg("run row gone, task deleted mid-run")
+			return nil
+		}
+		return updateErr
+	}
+	return nil
+}
 
 func (r *Runner) failRunOutOfBudget(
 	ctx context.Context,

@@ -24,6 +24,10 @@ type MCPRun struct {
 	Label         string
 	RequiresTools bool
 	SkillsOnDisk  bool
+	// Member is whose computer a remote run executes on; the tools that
+	// computer serves on its own surface are listed for the run. Empty for a
+	// run in this process.
+	Member string
 }
 
 // MCPProvider mints the run-scoped MCP config and a release function that

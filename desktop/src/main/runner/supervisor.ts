@@ -17,6 +17,7 @@ import type { McpServerConfig } from "../config/mcp-servers.js";
 import { usableProviderIds, type ProviderStore } from "../config/providers.js";
 import { accountPreflight, emptyReport, executorDataDir, firstBlocker, itemById, postgresCacheDir, runnerDataDir } from "../services/detect.js";
 import { LogStore } from "../supervisor/log-buffer.js";
+import { forgetBoardConfig } from "./board-config.js";
 import { RunnerChild } from "./child.js";
 import { childEnv, embeddingsMessage, listeningMessage, preflightMessage, runnerConfig, wakeMessage } from "./env.js";
 import { isAuthRejection, parseRunnerLine } from "./runner-log.js";
@@ -200,8 +201,18 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
         return await this.#stop("stopped");
       } finally {
         this.#pairing.forget();
+        await this.#forgetConfig();
       }
     });
+  }
+
+  /** What this computer keeps of the company's configuration, deleted. */
+  async #forgetConfig(): Promise<void> {
+    try {
+      await forgetBoardConfig(executorDataDir());
+    } catch (err) {
+      this.#note(`The company's kept configuration could not be deleted: ${describe(err)}`);
+    }
   }
 
   // --- lifecycle -----------------------------------------------------------
@@ -292,7 +303,9 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
         await this.#stop("stopped");
         return this.snapshot();
       }
+      const rejected = this.#tunnel.state === "auth-failed";
       await this.#stop("failed");
+      if (rejected) await this.#forgetConfig();
       return this.#fail(attached.message);
     }
 
@@ -393,6 +406,9 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
     }
 
     if (this.#tunnel.state === "auth-failed") {
+      // Removed from the company, or this device was revoked. The executor
+      // ended with the runner that says so.
+      void this.#forgetConfig();
       this.#note("The tunnel was rejected; not retrying. Pair this computer again.");
       this.#setState("degraded");
       return;

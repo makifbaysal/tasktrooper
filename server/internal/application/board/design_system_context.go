@@ -17,6 +17,9 @@ type DesignSystemNotes interface {
 func (r *Runner) SetDesignSystems(d DesignSystemNotes) { r.designSystems = d }
 
 func (r *Runner) designSystemNote(ctx context.Context, repositoryID uuid.UUID, policy domain.ToolPolicy) string {
+	if r.local != nil {
+		return r.local.RunContext().DesignNote
+	}
 	if r.designSystems == nil || repositoryID == uuid.Nil {
 		return ""
 	}

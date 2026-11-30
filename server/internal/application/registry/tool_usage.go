@@ -2,6 +2,7 @@ package registry
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 )
 
@@ -63,6 +64,31 @@ func (u *ToolUsage) RecordError(name string) {
 		u.errors = map[string]int{}
 	}
 	u.errors[name]++
+}
+
+// RecordSurfaceCall counts a tool the member's computer ran on a CLI run's
+// local tool surface, from the `event` frame its runner put in the run's
+// stream: {"kind":"tool_call","source":"local","name":…,"is_error":…}. This
+// pod never sees such a call, so the frame is the only evidence of it. Any
+// other frame is ignored.
+func (u *ToolUsage) RecordSurfaceCall(payload json.RawMessage) {
+	var frame struct {
+		Kind    string `json:"kind"`
+		Source  string `json:"source"`
+		Name    string `json:"name"`
+		IsError bool   `json:"is_error"`
+	}
+	if u == nil || json.Unmarshal(payload, &frame) != nil {
+		return
+	}
+	if frame.Kind != "tool_call" || frame.Source != "local" || frame.Name == "" {
+		return
+	}
+	if frame.IsError {
+		u.RecordError(frame.Name)
+	} else {
+		u.Record(frame.Name)
+	}
 }
 
 // Failures copies the per-tool failure counts.

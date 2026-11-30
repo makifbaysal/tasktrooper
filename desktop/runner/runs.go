@@ -79,6 +79,7 @@ func newRunRegistry(dir string, limit int64, retention time.Duration) *runRegist
 		limit = defaultRunBufferBytes
 	}
 	if dir != "" {
+		endOrphanCLIs(dir)
 		sweepRunBuffers(dir)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			log.Warn().Err(err).Str("dir", dir).Msg("run buffers stay in memory: their directory could not be made")
@@ -128,9 +129,11 @@ type durableRun struct {
 	reg    *runRegistry
 	id     string
 	method string
-	ctx    context.Context
-	cancel context.CancelFunc
-	detach func() bool
+	// workspace is the checkout its CLI writes in, guarded by reg.mu.
+	workspace string
+	ctx       context.Context
+	cancel    context.CancelFunc
+	detach    func() bool
 
 	mu          sync.Mutex
 	phase       runPhase
@@ -434,6 +437,61 @@ func (reg *runRegistry) cancelRun(id string) bool {
 	return live
 }
 
+// awaitEnd waits until nothing of a run is left, bounded; a run that is not
+// known has ended.
+func (reg *runRegistry) awaitEnd(ctx context.Context, id string, within time.Duration) bool {
+	reg.mu.Lock()
+	run := reg.runs[id]
+	reg.mu.Unlock()
+	return run == nil || run.awaitDone(ctx, within)
+}
+
+func (run *durableRun) awaitDone(ctx context.Context, within time.Duration) bool {
+	timer := time.NewTimer(within)
+	defer timer.Stop()
+	for {
+		run.mu.Lock()
+		over, changed := run.phase == runDone || run.gone, run.changed
+		run.mu.Unlock()
+		if over {
+			return true
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+			return false
+		}
+	}
+}
+
+// awaitWorkspace holds a run back while one that was told to stop is still
+// ending in its workspace: two CLIs would write in one checkout. Runs nobody
+// stopped share a workspace as they always did. False once run is cancelled.
+func (reg *runRegistry) awaitWorkspace(run *durableRun, workspace string) bool {
+	for {
+		var stopping *durableRun
+		reg.mu.Lock()
+		for _, other := range reg.runs {
+			if other != run && other.workspace == workspace && other.ctx.Err() != nil && other.state() == runRunning {
+				stopping = other
+				break
+			}
+		}
+		if stopping == nil {
+			run.workspace = workspace
+		}
+		reg.mu.Unlock()
+		if stopping == nil {
+			return true
+		}
+		if !stopping.awaitDone(run.ctx, drainBudget) {
+			return run.ctx.Err() == nil
+		}
+	}
+}
+
 // shutdown refuses new runs and cancels every live one. Runs stop their
 // process groups on the way out; wait is how a caller knows they have.
 func (reg *runRegistry) shutdown() {
@@ -596,7 +654,7 @@ func streamRun(ctx context.Context, w io.Writer, flush func(), run *durableRun, 
 // request's terms: until start, a caller that goes away or cancels takes a run
 // that never started with it. The release is the caller's until start hands
 // it to the run.
-func (s *runnerServer) queueDurable(w http.ResponseWriter, r *http.Request, id, method string) (*durableRun, func(), bool) {
+func (s *runnerServer) queueDurable(w http.ResponseWriter, r *http.Request, id, method, workspace string) (*durableRun, func(), bool) {
 	run, rpcErr := s.state.runs.reserve(id, method, r.Context())
 	if rpcErr != nil {
 		writeError(w, rpcErr)
@@ -605,6 +663,11 @@ func (s *runnerServer) queueDurable(w http.ResponseWriter, r *http.Request, id, 
 	if run.ctx.Err() != nil {
 		run.abandon()
 		writeError(w, failure(codeCancelled, "the call was cancelled before it started"))
+		return nil, nil, false
+	}
+	if workspace != "" && !s.state.runs.awaitWorkspace(run, workspace) {
+		run.abandon()
+		writeError(w, failure(codeCancelled, "the call was cancelled while an earlier session in its workspace was stopping"))
 		return nil, nil, false
 	}
 	// Checked after the semaphore too: a select with both cases ready picks at

@@ -58,7 +58,7 @@ func (s *runnerServer) readCheckoutCall(w http.ResponseWriter, r *http.Request) 
 func (s *runnerServer) checkoutRedactor(githubToken string) func([]byte) []byte {
 	held := providerSecrets(s.cfg)
 	held[githubTokenLabel] = githubToken
-	return heldSecretRedactor(s.cfg.policy, held)
+	return s.redactor(held)
 }
 
 // handleVerify forwards POST /verify to /exec/verify and streams its NDJSON
@@ -94,7 +94,7 @@ func (s *runnerServer) forwardCheckoutStream(w http.ResponseWriter, r *http.Requ
 	}
 	defer s.leaveRun()
 
-	run, releaseSlot, queued := s.queueDurable(w, r, head.ID, method)
+	run, releaseSlot, queued := s.queueDurable(w, r, head.ID, method, "")
 	if !queued {
 		return
 	}

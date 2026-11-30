@@ -3,9 +3,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -81,6 +85,58 @@ func killProcessGroup(g *processGroup, grace time.Duration, exited <-chan struct
 	// bug this project has shipped before.
 	log.Warn().Int("pgid", pgid).Str("command", command).Msg("the process group ignored SIGTERM; killing it")
 	_ = syscall.Kill(-pgid, syscall.SIGKILL)
+}
+
+// endProcessGroup is killProcessGroup for a session: it answers once no
+// process of the group is left. The root can exit on SIGTERM while something
+// it started goes on writing in the workspace.
+func endProcessGroup(g *processGroup, grace time.Duration, exited <-chan struct{}) {
+	at := time.Now()
+	killProcessGroup(g, grace, exited)
+	endGroup(g.cmd.Process.Pid, grace-time.Since(at))
+}
+
+// endGroup waits for a group to empty and kills what is left after grace. A
+// group's id is no other process's pid while it has a member, so an empty
+// group is the only thing this must not mistake for another: it looks first.
+func endGroup(pgid int, grace time.Duration) {
+	if pgid <= 1 {
+		return
+	}
+	if groupGone(pgid, grace) {
+		return
+	}
+	_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	if !groupGone(pgid, 2*time.Second) {
+		log.Warn().Int("pgid", pgid).Msg("a process group is still there after being killed")
+	}
+}
+
+func groupGone(pgid int, within time.Duration) bool {
+	for deadline := time.Now().Add(within); ; time.Sleep(20 * time.Millisecond) {
+		if errors.Is(syscall.Kill(-pgid, 0), syscall.ESRCH) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+}
+
+func termGroup(pgid int) { _ = syscall.Kill(-pgid, syscall.SIGTERM) }
+
+// processStarted is when a process started, as ps tells it; "" when there is
+// none.
+func processStarted(pid int) string {
+	ctx, done := context.WithTimeout(context.Background(), 3*time.Second)
+	defer done()
+	cmd := exec.CommandContext(ctx, "ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "TZ=UTC")
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // killProcessTree kills a long-lived helper's group outright, with no grace:

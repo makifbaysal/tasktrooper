@@ -596,6 +596,9 @@ func spawnClaude(ctx context.Context, c *call, dir string, args []string, prompt
 		return nil, failure(codeInternal, "could not start %s: %v", c.cfg.claudeBin, err)
 	}
 	defer group.release()
+	if c.state != nil {
+		defer c.state.runs.recordCLI(cmd.Process.Pid)()
+	}
 	log.Info().Str("call", c.id).Int("pid", cmd.Process.Pid).Str("dir", dir).Msg("claude session started")
 
 	// The prompt, then EOF. `claude --print` with no positional prompt reads
@@ -620,13 +623,15 @@ func spawnClaude(ctx context.Context, c *call, dir string, args []string, prompt
 
 	exited := make(chan struct{})
 	killed := make(chan struct{})
+	stopped := make(chan struct{})
 	go func() {
 		select {
 		case <-forwardCtx.Done():
 			// Cancelled, timed out, the tunnel dropped, or the caller went
 			// away. All four mean the same thing to the process tree.
 			close(killed)
-			killProcessGroup(group, claudeGrace, exited)
+			endProcessGroup(group, claudeGrace, exited)
+			close(stopped)
 		case <-exited:
 		}
 	}()
@@ -664,6 +669,8 @@ func spawnClaude(ctx context.Context, c *call, dir string, args []string, prompt
 
 	select {
 	case <-killed:
+		// Nothing of the session may be left when the run says it ended.
+		<-stopped
 		// The exit code of a process we killed describes the killing, not the
 		// task. The claude.run handler turns a cancelled call into `cancelled`; a
 		// timeout is the one case that has no other reporter.

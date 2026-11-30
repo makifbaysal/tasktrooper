@@ -20,6 +20,10 @@ const ResourceHumanDecision = "human_decision"
 // a verdict is needed or something failed.
 const ResourceReleaseWatch = "release_watch"
 
+// ResourceRunnerNotAttached parks a board run that needs a computer none of
+// which is connected: a run the cloud offered, never one of the local edition.
+const ResourceRunnerNotAttached = "runner_not_attached"
+
 // ResourceAnalysisQuestions parks an analiz task that recorded a blocking
 // open question: the human answers it on the report page, not by a sweeper
 // noticing a resource is free, so this is released by

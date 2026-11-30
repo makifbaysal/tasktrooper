@@ -114,6 +114,18 @@ type EffectiveDesignSystem struct {
 	Ambiguous bool `json:"ambiguous,omitempty"`
 }
 
+// DesignNote is what the design system block of a repository's runs is
+// rendered from.
+type DesignNote struct {
+	ProjectName    string `json:"project_name,omitempty"`
+	BaseVersion    string `json:"base_version,omitempty"`
+	LayerVersion   string `json:"layer_version,omitempty"`
+	LayerRationale string `json:"layer_rationale,omitempty"`
+	Excerpt        string `json:"excerpt,omitempty"`
+	Truncated      bool   `json:"truncated,omitempty"`
+	Ambiguous      bool   `json:"ambiguous,omitempty"`
+}
+
 func (e EffectiveDesignSystem) Empty() bool {
 	return e.Base == nil && e.Layer == nil
 }

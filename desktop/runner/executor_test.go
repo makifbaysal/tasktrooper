@@ -36,7 +36,8 @@ var fakeLocalTools = []string{"browser_navigate", "codebase_search", "http_reque
 // fakeExecutor is the stand-in executor. Modes: "ok" serves until stdin
 // closes; "exit" exits shortly after it is ready, so the runner restarts it;
 // "protocol2" answers its health check with a protocol this runner does not
-// speak; "silent" never prints its listening line.
+// speak; "board" says it runs board work, and "boardexit" also has local
+// calls and exits like "exit"; "silent" never prints its listening line.
 func fakeExecutor(mode string) int {
 	stdin := bufio.NewReader(os.Stdin)
 	line, err := stdin.ReadBytes('\n')
@@ -92,8 +93,27 @@ func fakeExecutor(mode string) int {
 		if mode != "nomcp" {
 			health["local_tools"] = fakeLocalTools
 		}
+		if strings.HasPrefix(mode, "board") {
+			health["board_runs"] = true
+		}
 		_ = json.NewEncoder(w).Encode(health)
 	})
+	if mode == "boardexit" {
+		mux.HandleFunc("POST /exec/local.next", func(w http.ResponseWriter, r *http.Request) {
+			if authorized(w, r) {
+				_, _ = w.Write([]byte(`{"call_id":"c-1","method":"run.status","params":{"id":"none"}}`))
+			}
+		})
+		mux.HandleFunc("POST /exec/local.reply/{id}", func(w http.ResponseWriter, r *http.Request) {
+			if !authorized(w, r) {
+				return
+			}
+			raw, _ := io.ReadAll(r.Body)
+			if strings.Contains(string(raw), `"unknown"`) {
+				record("local-replies", cfg.Token)
+			}
+		})
+	}
 	mux.HandleFunc("POST /exec/mcp.open", func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(w, r) {
 			return
@@ -240,7 +260,7 @@ func fakeExecutor(mode string) int {
 	fmt.Fprintln(os.Stderr, "fake executor starting")
 	fmt.Printf("%shttp://%s\n", executorListeningPrefix, ln.Addr())
 
-	if mode == "exit" {
+	if mode == "exit" || mode == "boardexit" {
 		time.Sleep(300 * time.Millisecond)
 		return 4
 	}

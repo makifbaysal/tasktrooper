@@ -43,8 +43,9 @@ Three parts, one product: the desktop app (macOS, Windows, Linux). Read the dire
   no `X-Internal-*` headers in `server/`. Outside it, and only there: the
   desktop shell's optional account mode (the account's web app on its own
   origin, `desktop/runner` and its tunnel), and `server/cmd/executor` taking a
-  per-run coordination MCP URL and token from its parent. None of that reaches
-  a local-mode code path.
+  per-run coordination MCP URL and token from its parent, or a board run the
+  cloud offered it (`server/.ai/executor.md`, "Board runs"). None of that
+  reaches a local-mode code path.
 - Secrets for a child go on its stdin, never on argv or, for the server, the
   runner and the executor, in the environment; children are `spawn`ed with `shell: false`.
 - No LLM-facing prose in Go: prompts, guard wording and tool descriptions live

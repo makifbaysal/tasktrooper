@@ -34,12 +34,18 @@ type ChatExecution struct {
 	// process has to be started somewhere, and the wrong somewhere is the shared
 	// project root on whatever branch it happens to be on.
 	WorkDir string
+	// Branch is the git branch checked out in WorkDir, when the caller knows
+	// it — mirrors TaskExecution.Branch. Empty for a local turn.
+	Branch string
 	// ResumeSessionID continues the CLI conversation this chat has been having;
 	// empty on the first turn.
 	ResumeSessionID string
 	// SessionID is the chat's own id, used to attribute the CLI session in logs
 	// and at the MCP endpoint the way a board run is attributed by task key.
 	SessionID string
+	// MemberUID is whose computer a remote executor must run this turn on.
+	// Empty on the local edition.
+	MemberUID string
 }
 
 // ChatResult is what a chat turn produced. It carries the CLI session id

@@ -20,6 +20,7 @@ import (
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/local/ghrunner"
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/mcp"
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/mcpsurface"
+	"github.com/makifbaysal/tasktrooper/server/internal/adapter/runner"
 	gitadapter "github.com/makifbaysal/tasktrooper/server/internal/adapter/vcs/git"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/config"
 	appcontext "github.com/makifbaysal/tasktrooper/server/internal/application/context"
@@ -28,6 +29,7 @@ import (
 	"github.com/makifbaysal/tasktrooper/server/internal/application/localindex"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/prompt"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
+	"github.com/makifbaysal/tasktrooper/server/internal/platform/executor/boardruns"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/proctree"
 	"github.com/makifbaysal/tasktrooper/server/internal/port"
 	"github.com/makifbaysal/tasktrooper/server/resources"
@@ -71,6 +73,8 @@ type Server struct {
 	members    *mcp.Members
 	indexStore *indexStoreOpener
 	runners    *ghrunner.Host
+	loopback   *runner.Loopback
+	board      *boardruns.Service
 	done       chan struct{}
 }
 
@@ -103,6 +107,22 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 	remote := opts.Remote
 	if remote == nil {
 		remote = mcp.RemoteConnector{}
+	}
+	// Board runs this computer carries out on its own. They are kept on disk,
+	// so no data_dir means none.
+	var loopback *runner.Loopback
+	var board *boardruns.Service
+	if cfg.DataDir != "" {
+		loopback = runner.NewLoopback()
+		client := runner.NewLocal(loopback)
+		client.SetRunLedger(boardruns.Ledger{})
+		board, err = boardruns.New(boardruns.Config{
+			DataDir: cfg.DataDir, Runner: client, Settings: *appCfg, LLM: llmClient,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("board runs: %w", err)
+		}
+		remote = board.Connector(remote)
 	}
 	maxToolOutput := appCfg.Tools.MaxToolOutputChars
 	if maxToolOutput <= 0 {
@@ -156,7 +176,14 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 		runners = ghrunner.NewHost(ghrunner.LocalConfig{Dir: filepath.Join(cfg.DataDir, "github-runner")})
 		runnerHost = runners
 	}
+	var localCalls executorapi.LocalCalls
+	var boardRuns executorapi.BoardRuns
+	if board != nil {
+		localCalls, boardRuns = loopback, board
+	}
 	handler := executorapi.NewHandler(svc, executorapi.Options{
+		Local:        localCalls,
+		Board:        boardRuns,
 		GitHubRunner: runnerHost,
 		Token:        cfg.Token,
 		Version:      version(),
@@ -192,6 +219,8 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 		members:    members,
 		indexStore: indexStore,
 		runners:    runners,
+		loopback:   loopback,
+		board:      board,
 		done:       make(chan struct{}),
 	}
 	go func() {
@@ -200,6 +229,9 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 			log.Error().Err(err).Msg("executor listener stopped")
 		}
 	}()
+	if board != nil {
+		board.Start()
+	}
 	log.Info().Str("addr", addr).Int("providers", len(cfg.Providers)).Int("mcp_servers", len(cfg.MCPServers)).Str("workspace_root", cfg.WorkspaceRoot).
 		Bool("embeddings", cfg.EmbeddingsBaseURL != "").Msg("executor listening")
 	return s, nil
@@ -210,6 +242,12 @@ func (s *Server) Addr() string { return s.addr }
 // Shutdown cancels every run — each still gets its done frame out — and waits
 // for the streams to end, up to ctx; then it stops what the runs left behind.
 func (s *Server) Shutdown(ctx context.Context) error {
+	if s.board != nil {
+		// Its runs go on at the next start; their CLIs are stopped while the
+		// runner still answers.
+		s.board.Shutdown(ctx)
+		s.loopback.Close()
+	}
 	s.svc.Shutdown()
 	err := s.http.Shutdown(ctx)
 	if err != nil {

@@ -296,6 +296,7 @@ type executorSupervisor struct {
 	t                executorTimings
 	client           *http.Client
 	scrub            func([]byte) []byte
+	board            boardTokens
 
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -310,6 +311,8 @@ type executorSupervisor struct {
 	// localTools is what the last healthy executor said its tool surfaces
 	// serve of their own; kept across a restart, which serves the same.
 	localTools []string
+	// boardRuns is whether it runs board work, kept the same way.
+	boardRuns bool
 }
 
 type executorProcess struct {
@@ -518,7 +521,7 @@ func (e *executorSupervisor) spawn() (*executorProcess, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := newExecutorOutput(e.scrub)
+	out := newExecutorOutput(e.scrubOutput)
 	cmd.Stdout = out
 	cmd.Stderr = out.stderr()
 	// A tool's own children inherit these pipes, and Wait would otherwise hold
@@ -571,6 +574,7 @@ type executorHealth struct {
 	Version    string   `json:"version"`
 	Protocol   int      `json:"protocol"`
 	LocalTools []string `json:"local_tools"`
+	BoardRuns  bool     `json:"board_runs"`
 }
 
 func (e *executorSupervisor) checkHealth(p *executorProcess) error {
@@ -598,6 +602,7 @@ func (e *executorSupervisor) checkHealth(p *executorProcess) error {
 	}
 	e.mu.Lock()
 	e.localTools = h.LocalTools
+	e.boardRuns = h.BoardRuns
 	e.mu.Unlock()
 	return nil
 }
@@ -611,6 +616,15 @@ func (e *executorSupervisor) localToolNames() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]string(nil), e.localTools...)
+}
+
+func (e *executorSupervisor) runsBoards() bool {
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.boardRuns
 }
 
 // stop asks first — stdin EOF is the executor's shutdown request, on every
@@ -750,7 +764,7 @@ func (h agentRunHead) callID() string {
 func (s *runnerServer) executorRedactor(mcpToken string) func([]byte) []byte {
 	held := providerSecrets(s.cfg)
 	held[mcpRunTokenLabel] = mcpToken
-	return heldSecretRedactor(s.cfg.policy, held)
+	return s.redactor(held)
 }
 
 // handleAgentRun forwards POST /agent.run to the executor's /exec/agent.run
@@ -803,7 +817,7 @@ func (s *runnerServer) handleAgentRun(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.leaveRun()
 
-	run, releaseSlot, queued := s.queueDurable(w, r, callID, "agent.run")
+	run, releaseSlot, queued := s.queueDurable(w, r, callID, "agent.run", "")
 	if !queued {
 		return
 	}
@@ -881,14 +895,24 @@ func (s *runnerServer) forwardExecutorDocument(w http.ResponseWriter, r *http.Re
 		writeError(w, readErr)
 		return
 	}
-	ex := s.state.executorSupervisor()
-	if ex == nil {
+	if s.state.executorSupervisor() == nil {
 		writeError(w, failure(codeNotReady, "this machine has no local executor (executor_bin was not sent)"))
 		return
 	}
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(body, &probe); err != nil {
 		writeError(w, failure(codeBadRequest, "the request body is not the expected object: %v", err))
+		return
+	}
+	s.forwardExecutorBytes(w, r, path, body, nil)
+}
+
+// forwardExecutorBytes is the sending half. answered, when given, may write
+// the answer itself instead of having the executor's relayed.
+func (s *runnerServer) forwardExecutorBytes(w http.ResponseWriter, r *http.Request, path string, body []byte, answered func(*http.Response) bool) {
+	ex := s.state.executorSupervisor()
+	if ex == nil {
+		writeError(w, failure(codeNotReady, "this machine has no local executor (executor_bin was not sent)"))
 		return
 	}
 	if !s.enterRun() {
@@ -919,6 +943,9 @@ func (s *runnerServer) forwardExecutorDocument(w http.ResponseWriter, r *http.Re
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if answered != nil && answered(resp) {
+		return
+	}
 	relayDocument(w, resp, s.executorRedactor(""))
 }
 

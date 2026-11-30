@@ -59,6 +59,10 @@ executor_checkout.go  the post-run half forwarded to it the same way: verify
                  scan, the project model's scan of a checkout (streamed)
 executor_index.go  the code index of this computer's checkouts, forwarded as
                  documents: index.start, index.status, index.search, index.cancel
+executor_board.go  board runs on this computer: board.offer and board.stop
+                 forwarded, the offer's origin check, the run tokens held to scrub
+local_channel.go  the executor calling this runner's methods: the poll, the
+                 in-process serving, the streamed answer
 rpc.go           the HTTP surface: routing, the streamed response, the status
                  mapping, the session's registry for mobile.release's cancel
 runs.go          durable runs: the process-wide registry claude.run,
@@ -172,6 +176,11 @@ executor_checkout_test.go  the post-run methods, scan and the index methods
                  stream scrubbed (and seq'd, a durable run), a verification
                  and a scan cancelled by their id, the push token scrubbed
                  from the answer
+executor_board_test.go  offer and stop, the origin refusals, the token scrubbed
+                 from answers, frames and logs, the board_runs capability
+local_channel_test.go  the local channel against an executor the test serves:
+                 streaming, attach, cancel while saturated, restart, 404,
+                 backoff, shutdown
 runner_policy_test.go  the policy: strict when absent, replaceable, refused when
                  malformed
 ```
@@ -229,6 +238,8 @@ POST /index.start         → the local executor's status and body
 POST /index.status        → the local executor's status and body
 POST /index.search        → the local executor's status and body
 POST /index.cancel        → the local executor's status and body
+POST /board.offer         → the local executor's status and body
+POST /board.stop          → the local executor's status and body
 POST /run.attach          → 200 application/x-ndjson, streamed (404 unknown_run)
 POST /run.status          → 200 application/json
 POST /cancel              → 200 application/json
@@ -259,6 +270,8 @@ POST /cancel              → 200 application/json
 | `POST /commit_push` | `workspace` (relative), `message`, `branch`, optional `github_token` | the executor's status and body, verbatim, scrubbed of the keys and of `github_token` |
 | `POST /index.start` | `workspace` (relative), `repo_key`, optional `branch` — `server/.ai/executor.md` | the executor's status and body, verbatim but scrubbed: `{v, id, started}` once the pass has started; 409 `not_ready` with no executor |
 | `POST /index.status`, `/index.search`, `/index.cancel` | `repo_key`, optional `branch`; `query` and `k` for a search | the executor's status and body, verbatim but scrubbed |
+| `POST /board.offer` | `run_id`, `tenant_id` (uuids), `base_url` (this runner's own control plane), `token`, `member_uid` (optional) | the executor's status and body, verbatim but scrubbed; 409 `not_ready` with no executor, 404 `unsupported_method` with one that has no board runs |
+| `POST /board.stop` | `run_id`, `tenant_id` (uuids) | as `board.offer` |
 | `POST /cancel` | `{"id": "…"}` | `{"v":1,"id":"…","cancelled":true|false}` |
 
 `POST /cancel` names a streamed call: `claude.run`, `opencode.run`,
@@ -1114,6 +1127,53 @@ their own computer through these four.
 - **No capability advertises them.** An older runner answers
   `unsupported_method` (404) and the cloud tells the member to update the
   desktop app; a runner with no executor answers `not_ready`.
+
+### `board.*` — board runs on this computer
+
+The cloud offers a run to this computer; the executor's board engine runs it
+and calls this runner's own methods over the local channel below.
+
+- **`base_url`'s origin must be this runner's own control plane's** (scheme,
+  host, port; no credentials, query or fragment). Anything else is
+  `bad_request`: a run reports where this runner is paired and nowhere else.
+- **`token` is a secret.** No refusal quotes it and nothing logs it. It is kept
+  in memory (the newest 64), only to be scrubbed from whatever the executor
+  answers, from CLI runs' frames and from the executor's own log lines.
+- **What was validated is what is sent**, re-encoded: fields outside the
+  contract do not pass, and a field spelled twice cannot mean two things.
+- **Any 404 from the executor is `unsupported_method`**: an older one. With none,
+  `not_ready`, exactly as `index.*`.
+- **`preflight.report` carries `"board_runs":true`** once an executor has said so
+  in its health answer; absent otherwise.
+
+### The local channel — the executor calling this runner
+
+This program binds nothing, so it dials (`local_channel.go`). While an executor
+is up the runner keeps one `POST /exec/local.next {"max_wait_ms":25000}` open
+with the executor's bearer: 204 is nothing, 200 is one
+`{"call_id","method","params"}`. Absent or null `params` is a GET, anything else
+a POST with it as the body. The call is served in-process by `handler()` at
+`/<method>`, so redaction, session slots, durable runs, `run.attach` and
+`cancel` are the tunnel's own.
+
+- **The answer is one chunked `POST /exec/local.reply/{call_id}`** with
+  `X-Runner-Status` and `Content-Type`, opened when the handler commits its
+  status (an `Expect: 100-continue` puts the head out before the first byte)
+  and flushed on every write. A reply the executor refuses, drops or answers
+  early is a caller that went away: the request's context ends, a durable run
+  goes on. An answer cut off without its last chunk was not finished.
+- **The poll never waits for a call.** At most 128 are in flight; one more is
+  answered `not_ready`, and `cancel` takes no place among them, so it always
+  gets through.
+- **Refused here:** a `method` that is not one plain name (so no
+  `mobile.appium/…`) and `board.*`, which is the cloud's. A repeated `call_id`
+  still being served is dropped; a call with no usable one cannot be answered.
+- **Errors back off** 500 ms → 15 s. A 404 is an executor from before this: no
+  more polls until it restarts.
+- **It is the process's, not a tunnel session's.** A reconnect, a daily hello or
+  a cloud that is asleep stops no local call and no run it started. An executor
+  that exits ends its calls but not the durable runs; shutdown ends both, and
+  `main` waits for them inside `drainBudget`.
 
 ### Cancellation
 

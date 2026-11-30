@@ -34,6 +34,10 @@ func (s *runnerServer) preflightReport() (json.RawMessage, *rpcError) {
 	if tools := s.state.executorSupervisor().localToolNames(); len(tools) > 0 {
 		fields["local_tools"] = tools
 	}
+	// Whether the cloud may offer this computer a board run (executor_board.go).
+	if s.state.executorSupervisor().runsBoards() {
+		fields["board_runs"] = true
+	}
 	return withRunnerFields(report, fields), nil
 }
 
