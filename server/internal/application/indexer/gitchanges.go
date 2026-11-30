@@ -38,15 +38,15 @@ type gitTreeState struct {
 func readGitTreeState(ctx context.Context, root string) (gitTreeState, bool) {
 	ctx, cancel := context.WithTimeout(ctx, gitQueryTimeout)
 	defer cancel()
-	prefix, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "rev-parse", "--show-prefix"))
+	prefix, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "rev-parse", "--show-prefix")) //
 	if err != nil || strings.TrimSpace(string(prefix)) != "" {
 		return gitTreeState{}, false
 	}
-	head, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "rev-parse", "--verify", "HEAD"))
+	head, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "rev-parse", "--verify", "HEAD")) //
 	if err != nil {
 		return gitTreeState{}, false
 	}
-	status, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"))
+	status, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")) //
 	if err != nil {
 		return gitTreeState{}, false
 	}
@@ -66,11 +66,11 @@ func gitSuspects(ctx context.Context, root, since string, state gitTreeState, pa
 	}
 	ctx, cancel := context.WithTimeout(ctx, gitQueryTimeout)
 	defer cancel()
-	diff, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--no-renames", "--end-of-options", since, state.head, "--"))
+	diff, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--no-renames", "--end-of-options", since, state.head, "--")) //
 	if err != nil {
 		return nil, false
 	}
-	listed, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "ls-files", "-z", "-s", "-v"))
+	listed, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "ls-files", "-z", "-s", "-v")) //
 	if err != nil {
 		return nil, false
 	}
@@ -80,16 +80,16 @@ func gitSuspects(ctx context.Context, root, since string, state gitTreeState, pa
 	}
 
 	suspects := make(map[string]struct{})
-	for _, rel := range splitNulFields(diff) {
+	for _, rel := range splitNulFields(diff) { //
 		suspects[rel] = struct{}{}
 	}
-	for _, rel := range state.dirty {
+	for _, rel := range state.dirty { //
 		suspects[rel] = struct{}{}
 	}
 	// A path git does not track may be ignored by rules the walker does not
 	// share (.git/info/exclude, nested .gitignore, a global excludes file), so
 	// git staying silent about it says nothing about its bytes.
-	for _, rel := range paths {
+	for _, rel := range paths { //
 		if _, ok := vouchable[rel]; !ok {
 			suspects[rel] = struct{}{}
 		}
@@ -143,7 +143,7 @@ func isRenameOrCopy(code byte) bool {
 func parseLsFilesZ(out []byte) (map[string]struct{}, bool) {
 	fields := splitNulFields(out)
 	vouchable := make(map[string]struct{}, len(fields))
-	for _, entry := range fields {
+	for _, entry := range fields { //
 		meta, path, found := strings.Cut(entry, "\t")
 		if !found {
 			return nil, false
@@ -173,7 +173,7 @@ func IsFullSHA(sha string) bool {
 	if len(sha) != 40 && len(sha) != 64 {
 		return false
 	}
-	for _, c := range sha {
+	for _, c := range sha { //
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}

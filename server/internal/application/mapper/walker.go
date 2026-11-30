@@ -27,7 +27,7 @@ var defaultIgnoreDirs = map[string]struct{}{
 	"build":        {},
 	".next":        {},
 	".turbo":       {},
-	"target":       {},
+	"target":       {}, //
 	".idea":        {},
 	".vscode":      {},
 }
@@ -48,7 +48,7 @@ func Walk(root string, opts WalkOptions) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve walk root: %w", err)
 	}
-	dir, err := os.OpenRoot(absRoot)
+	dir, err := os.OpenRoot(absRoot) //
 	if err != nil {
 		return nil, fmt.Errorf("open walk root: %w", err)
 	}
@@ -62,7 +62,7 @@ func Walk(root string, opts WalkOptions) ([]string, error) {
 		}
 	}
 
-	for _, name := range opts.ExtraIgnoreFiles {
+	for _, name := range opts.ExtraIgnoreFiles { //
 		extra, loadErr := loadIgnoreFile(absRoot, name)
 		if loadErr != nil {
 			return nil, loadErr
@@ -83,8 +83,8 @@ func Walk(root string, opts WalkOptions) ([]string, error) {
 		if !direct {
 			return nil, nil
 		}
-		info, statErr := dir.Lstat(filepath.FromSlash(sub))
-		if os.IsNotExist(statErr) {
+		info, statErr := dir.Lstat(filepath.FromSlash(sub)) //
+		if os.IsNotExist(statErr) { //
 			return nil, nil
 		}
 		if statErr != nil {
@@ -145,9 +145,9 @@ func loadGitignore(root string) ([]string, error) {
 }
 
 func loadIgnoreFile(root, name string) ([]string, error) {
-	f, err := workspace.OpenContained(root, name)
+	f, err := workspace.OpenContained(root, name) //
 	if err != nil {
-		if os.IsNotExist(err) {
+		if os.IsNotExist(err) { //
 			return nil, nil
 		}
 		// git does not read a linked .gitignore either.
@@ -178,7 +178,7 @@ func loadIgnoreFile(root, name string) ([]string, error) {
 }
 
 func shouldIgnore(relPath string, patterns []string) bool {
-	for _, pattern := range patterns {
+	for _, pattern := range patterns { //
 		if matchGitignorePattern(relPath, pattern) {
 			return true
 		}
@@ -208,7 +208,7 @@ func matchGitignorePattern(relPath, pattern string) bool {
 		return true
 	}
 	parts := strings.Split(relPath, "/")
-	for _, part := range parts {
+	for _, part := range parts { //
 		if part == pattern {
 			return true
 		}
@@ -237,7 +237,7 @@ func reachedWithoutSymlink(absRoot, dir, relDir string) (bool, error) {
 		return false, err
 	}
 	realDir, err := filepath.EvalSymlinks(dir)
-	if os.IsNotExist(err) {
+	if os.IsNotExist(err) { //
 		return false, nil
 	}
 	if err != nil {
@@ -250,7 +250,7 @@ func reachedWithoutSymlink(absRoot, dir, relDir string) (bool, error) {
 // inside one lists nothing rather than whatever it happens to contain.
 func subdirIgnored(sub string, gitignore []string) bool {
 	parts := strings.Split(sub, "/")
-	for i, part := range parts {
+	for i, part := range parts { //
 		if _, ok := defaultIgnoreDirs[part]; ok {
 			return true
 		}

@@ -66,7 +66,7 @@ func editableSegments(absRoot, abs, goos string) ([]string, error) {
 	if len(segs) == 0 {
 		return nil, ErrWorkspaceRoot
 	}
-	for _, seg := range segs {
+	for _, seg := range segs { //
 		if isProtectedSegment(seg, goos) {
 			return nil, &ProtectedPathError{Segment: seg}
 		}
@@ -81,7 +81,7 @@ func isProtectedSegment(seg, goos string) bool {
 		return true
 	}
 	key := segmentKey(seg, goos, matchAlias)
-	for _, name := range protectedNames {
+	for _, name := range protectedNames { //
 		if key == segmentKey(name, goos, matchAlias) {
 			return true
 		}
@@ -124,7 +124,7 @@ func isShortNameAlias(key, name string) bool {
 // symlink or junction to .git, an alias this code does not know about. It
 // compares by file identity, so it only speaks about entries that exist.
 func checkEditableOnDisk(absRoot, abs string, segs []string) error {
-	root, err := os.OpenRoot(absRoot)
+	root, err := os.OpenRoot(absRoot) //
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -136,18 +136,18 @@ func checkEditableOnDisk(absRoot, abs string, segs []string) error {
 	if err != nil {
 		return fmt.Errorf("resolve workspace root: %w", err)
 	}
-	rootInfo, err := root.Stat(".")
+	rootInfo, err := root.Stat(".") //
 	if err != nil {
 		return fmt.Errorf("stat workspace root: %w", err)
 	}
-	if info, err := statResolved(root, realRoot, abs); err != nil {
+	if info, err := statResolved(root, realRoot, abs); err != nil { //
 		return err
-	} else if info != nil && os.SameFile(info, rootInfo) {
+	} else if info != nil && os.SameFile(info, rootInfo) { //
 		return ErrWorkspaceRoot
 	}
 	var protected []os.FileInfo
-	for _, name := range protectedNames {
-		info, err := statResolved(root, realRoot, filepath.Join(absRoot, name))
+	for _, name := range protectedNames { //
+		info, err := statResolved(root, realRoot, filepath.Join(absRoot, name)) //
 		if errors.Is(err, ErrOutsideRoot) {
 			continue // a .git that links out is unreachable: so is every path into it
 		}
@@ -162,17 +162,17 @@ func checkEditableOnDisk(absRoot, abs string, segs []string) error {
 		return nil
 	}
 	cur := absRoot
-	for _, seg := range segs {
+	for _, seg := range segs { //
 		cur = filepath.Join(cur, seg)
-		info, err := statResolved(root, realRoot, cur)
+		info, err := statResolved(root, realRoot, cur) //
 		if err != nil {
 			return err
 		}
 		if info == nil {
 			return nil
 		}
-		for _, p := range protected {
-			if os.SameFile(info, p) {
+		for _, p := range protected { //
+			if os.SameFile(info, p) { //
 				return &ProtectedPathError{Segment: seg}
 			}
 		}
@@ -185,15 +185,15 @@ func checkEditableOnDisk(absRoot, abs string, segs []string) error {
 // points at a protected entry of this same workspace, which is the one this
 // check exists to recognise.
 func statResolved(root *os.Root, realRoot, path string) (os.FileInfo, error) {
-	target, err := evalExisting(path)
+	target, err := evalExisting(path) //
 	if err != nil {
 		return nil, nil
 	}
-	rel, err := filepath.Rel(realRoot, target)
+	rel, err := filepath.Rel(realRoot, target) //
 	if err != nil || !filepath.IsLocal(rel) {
 		return nil, fmt.Errorf("%q: %w", path, ErrOutsideRoot)
 	}
-	info, err := root.Stat(rel)
+	info, err := root.Stat(rel) //
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -204,10 +204,10 @@ func isRootItself(absRoot, abs string) bool {
 	if segs, ok := residualUnder(absRoot, abs, runtime.GOOS, matchAlias); ok && len(segs) == 0 {
 		return true
 	}
-	rootInfo, err := os.Stat(absRoot)
+	rootInfo, err := os.Stat(absRoot) //
 	if err != nil {
 		return false
 	}
-	info, err := os.Stat(abs)
-	return err == nil && os.SameFile(info, rootInfo)
+	info, err := os.Stat(abs) //
+	return err == nil && os.SameFile(info, rootInfo) //
 }

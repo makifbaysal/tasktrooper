@@ -28,7 +28,7 @@ import (
 const defaultStageTimeout = 5 * time.Minute
 
 func hasNPMScript(dir, script string) bool {
-	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "package.json")) //
 	if err != nil {
 		return false
 	}
@@ -78,7 +78,7 @@ func localVerifyCheck(workspace string, repo domain.Repository, required []domai
 }
 
 func appendVerifyNotes(report string, notes []string) string {
-	for _, note := range notes {
+	for _, note := range notes { //
 		if note != "" {
 			report = strings.TrimSpace(report + "\n" + note)
 		}
@@ -194,7 +194,7 @@ func withFindingsDigest(history []domain.Message, digest string) []domain.Messag
 		return history
 	}
 	out := make([]domain.Message, 0, len(history)+1)
-	for _, m := range history {
+	for _, m := range history { //
 		if m.Role == domain.RoleSystem && agent.IsFindingsDigest(m.Content) {
 			continue
 		}
@@ -225,7 +225,7 @@ func planVerificationFailureComment(verdict domain.VerificationResult) string {
 	}
 	if len(verdict.Issues) > 0 {
 		sb.WriteString("\n" + prompt.Text(planVerificationIssuesHeaderKey))
-		for i, issue := range verdict.Issues {
+		for i, issue := range verdict.Issues { //
 			sb.WriteString(fmt.Sprintf("%d. %s\n", i+1, strings.TrimSpace(issue)))
 		}
 	}
@@ -337,7 +337,7 @@ func runStagesObserved(ctx context.Context, dir string, stages []Stage, extraEnv
 		results = append(results, result)
 		obs.stageFinished(result)
 	}
-	for _, stage := range stages {
+	for _, stage := range stages { //
 		args := stage.Command
 		info := VerifyStageInfo{Name: stage.Name, Dir: stage.Dir, Command: args, Setup: stage.Setup}
 		started := time.Now()
@@ -354,10 +354,10 @@ func runStagesObserved(ctx context.Context, dir string, stages []Stage, extraEnv
 		}
 		cmdCtx, cancel := context.WithTimeout(ctx, timeout)
 		argv := hostshell.ResolveArgv(args)
-		cmd := exec.CommandContext(cmdCtx, argv[0], argv[1:]...)
+		cmd := exec.CommandContext(cmdCtx, argv[0], argv[1:]...) //
 		cmd.Dir = workDir
 		// The overlay is set unconditionally: empty used to leave cmd.Env nil, and exec reads nil as "inherit the parent".
-		cmd.Env = verifyEnv(os.Environ(), env)
+		cmd.Env = verifyEnv(os.Environ(), env) //
 		var buf bytes.Buffer
 		output := obs.stageWriter(info, &buf)
 		cmd.Stdout = output

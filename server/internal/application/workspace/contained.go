@@ -43,13 +43,13 @@ func contained[T any](root, rel string, eval func(string) (string, error), op fu
 	if !filepath.IsLocal(name) {
 		return none, fmt.Errorf("%q: %w", rel, ErrOutsideRoot)
 	}
-	dir, err := os.OpenRoot(root)
+	dir, err := os.OpenRoot(root) //
 	if err != nil {
 		return none, err
 	}
 	defer dir.Close()
 
-	out, err := op(dir, name)
+	out, err := op(dir, name) //
 	if err == nil || errors.Is(err, fs.ErrNotExist) {
 		return out, err
 	}
@@ -57,15 +57,15 @@ func contained[T any](root, rel string, eval func(string) (string, error), op fu
 	// inside the root, so those are resolved first. The second attempt is still
 	// confined by os.Root.
 	realRoot, rootErr := evalExisting(root)
-	target, targetErr := eval(filepath.Join(root, name))
-	if rootErr != nil || targetErr != nil {
+	target, targetErr := eval(filepath.Join(root, name)) //
+	if rootErr != nil || targetErr != nil { //
 		return none, err
 	}
-	inside, relErr := filepath.Rel(realRoot, target)
+	inside, relErr := filepath.Rel(realRoot, target) //
 	if relErr != nil || !filepath.IsLocal(inside) {
 		return none, fmt.Errorf("%q: %w", rel, ErrOutsideRoot)
 	}
-	return op(dir, inside)
+	return op(dir, inside) //
 }
 
 func evalParent(path string) (string, error) {

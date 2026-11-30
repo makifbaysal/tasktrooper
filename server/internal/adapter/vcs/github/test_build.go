@@ -103,7 +103,7 @@ func findRunByTitleAt(ctx context.Context, base, token, owner, repo, workflowFil
 	}
 	var best WorkflowRun
 	found := false
-	for _, r := range out.WorkflowRuns {
+	for _, r := range out.WorkflowRuns { //
 		if r.DisplayTitle != title {
 			continue
 		}
@@ -158,7 +158,7 @@ func downloadRunArtifactAt(ctx context.Context, base, token, owner, repo string,
 	}
 	var art runArtifact
 	found := false
-	for _, a := range list.Artifacts {
+	for _, a := range list.Artifacts { //
 		if a.Name != name {
 			continue
 		}
@@ -181,7 +181,7 @@ func downloadRunArtifactAt(ctx context.Context, base, token, owner, repo string,
 	if err != nil {
 		return nil, fmt.Errorf("github: downloading artifact %q of run %d: %w", name, runID, err)
 	}
-	defer os.Remove(zipPath)
+	defer os.Remove(zipPath) //
 
 	files, err := extractZip(zipPath, destDir)
 	if err != nil {
@@ -222,7 +222,7 @@ func fetchArtifactZip(ctx context.Context, endpoint, token string) (string, erro
 	if resp.ContentLength > maxArtifactZipBytes {
 		return "", fmt.Errorf("the archive is %d bytes, over the %d byte limit", resp.ContentLength, maxArtifactZipBytes)
 	}
-	f, err := os.CreateTemp("", "tt-artifact-*.zip")
+	f, err := os.CreateTemp("", "tt-artifact-*.zip") //
 	if err != nil {
 		return "", err
 	}
@@ -230,13 +230,13 @@ func fetchArtifactZip(ctx context.Context, endpoint, token string) (string, erro
 	closeErr := f.Close()
 	switch {
 	case copyErr != nil:
-		_ = os.Remove(f.Name())
+		_ = os.Remove(f.Name()) //
 		return "", withoutRequestURL(copyErr)
 	case closeErr != nil:
-		_ = os.Remove(f.Name())
+		_ = os.Remove(f.Name()) //
 		return "", closeErr
 	case n > maxArtifactZipBytes:
-		_ = os.Remove(f.Name())
+		_ = os.Remove(f.Name()) //
 		return "", fmt.Errorf("the archive is over the %d byte limit", maxArtifactZipBytes)
 	}
 	return f.Name(), nil
@@ -271,7 +271,7 @@ func extractZip(zipPath, destDir string) ([]string, error) {
 	defer zr.Close()
 
 	plan := make([]zipEntryPlan, 0, len(zr.File))
-	for _, f := range zr.File {
+	for _, f := range zr.File { //
 		rel, skip, err := zipEntryName(f)
 		if err != nil {
 			return nil, err
@@ -284,26 +284,26 @@ func extractZip(zipPath, destDir string) ([]string, error) {
 		return nil, fmt.Errorf("the archive holds an unsafe entry name: %w", zip.ErrInsecurePath)
 	}
 
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if err := os.MkdirAll(root, 0o755); err != nil { //
 		return nil, err
 	}
 	// Every write goes through the directory handle: a link already standing
 	// under root must not carry an entry out of it either.
-	dir, err := os.OpenRoot(root)
+	dir, err := os.OpenRoot(root) //
 	if err != nil {
 		return nil, err
 	}
 	defer dir.Close()
 	var written int64
 	out := make([]string, 0, len(plan))
-	for _, e := range plan {
+	for _, e := range plan { //
 		if e.file.FileInfo().IsDir() {
-			if err := dir.MkdirAll(e.rel, 0o755); err != nil {
+			if err := dir.MkdirAll(e.rel, 0o755); err != nil { //
 				return nil, err
 			}
 			continue
 		}
-		if err := dir.MkdirAll(filepath.Dir(e.rel), 0o755); err != nil {
+		if err := dir.MkdirAll(filepath.Dir(e.rel), 0o755); err != nil { //
 			return nil, err
 		}
 		n, err := writeZipEntry(dir, e.file, e.rel, maxArtifactUnpackedBytes-written)
@@ -344,12 +344,12 @@ func zipEntryName(f *zip.File) (rel string, skip bool, err error) {
 }
 
 func writeZipEntry(dir *os.Root, f *zip.File, rel string, budget int64) (int64, error) {
-	rc, err := f.Open()
+	rc, err := f.Open() //
 	if err != nil {
 		return 0, fmt.Errorf("opening archive entry %q: %w", f.Name, err)
 	}
 	defer rc.Close()
-	out, err := dir.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	out, err := dir.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644) //
 	if err != nil {
 		return 0, err
 	}
@@ -447,7 +447,7 @@ func (b *MobileTestBuilder) Run(ctx context.Context, req port.MobileBuildRequest
 	// CommitFiles makes no commit when the tree it builds equals the tip's, so
 	// an unchanged pipeline never produces an empty commit.
 	files := make([]FileChange, 0, len(req.Files))
-	for _, f := range req.Files {
+	for _, f := range req.Files { //
 		files = append(files, FileChange{Path: f.Path, Body: f.Body, Mode: f.Mode})
 	}
 	sha, committed, err := commitFilesAt(ctx, b.baseURL, token, owner, name, branch,
@@ -636,12 +636,12 @@ func (b *MobileTestBuilder) runFailure(ctx context.Context, token, owner, name s
 }
 
 func failedJob(jobs []RunJob) (RunJob, bool) {
-	for _, j := range jobs {
+	for _, j := range jobs { //
 		if j.Conclusion == "failure" {
 			return j, true
 		}
 	}
-	for _, j := range jobs {
+	for _, j := range jobs { //
 		switch j.Conclusion {
 		case "", "success", "skipped", "neutral":
 		default:
@@ -656,7 +656,7 @@ func logTail(logs string, n int) string {
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}
-	for i, line := range lines {
+	for i, line := range lines { //
 		lines[i] = stripLogTimestamp(strings.TrimRight(line, "\r"))
 	}
 	return strings.Join(lines, "\n")
@@ -676,11 +676,11 @@ func stripLogTimestamp(line string) string {
 func largestFileWithExt(paths []string, ext string) string {
 	best := ""
 	var bestSize int64 = -1
-	for _, p := range paths {
+	for _, p := range paths { //
 		if !strings.EqualFold(filepath.Ext(p), ext) {
 			continue
 		}
-		info, err := os.Stat(p)
+		info, err := os.Stat(p) //
 		if err != nil {
 			continue
 		}

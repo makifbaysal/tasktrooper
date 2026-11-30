@@ -15,7 +15,7 @@ type FileChangeSet struct {
 }
 
 func HashFile(root, relPath string) (string, error) {
-	data, err := workspace.ReadFileContained(root, relPath)
+	data, err := workspace.ReadFileContained(root, relPath) //
 	if err != nil {
 		return "", err
 	}
@@ -34,7 +34,7 @@ func detectChangedFiles(root string, currentPaths []string, storedHashes map[str
 	currentSet := make(map[string]struct{}, len(currentPaths))
 	var result FileChangeSet
 
-	for _, rel := range currentPaths {
+	for _, rel := range currentPaths { //
 		currentSet[rel] = struct{}{}
 		stored, known := storedHashes[rel]
 		if vouched != nil {
@@ -63,7 +63,7 @@ func detectChangedFiles(root string, currentPaths []string, storedHashes map[str
 		result.Unchanged = append(result.Unchanged, rel)
 	}
 
-	for path := range storedHashes {
+	for path := range storedHashes { //
 		if _, ok := currentSet[path]; !ok {
 			result.Removed = append(result.Removed, path)
 		}
@@ -74,7 +74,7 @@ func detectChangedFiles(root string, currentPaths []string, storedHashes map[str
 
 func BuildFileHashes(root string, paths []string) ([]FileHashEntry, error) {
 	hashes := make([]FileHashEntry, 0, len(paths))
-	for _, rel := range paths {
+	for _, rel := range paths { //
 		hash, err := HashFile(root, rel)
 		if err != nil {
 			return nil, err

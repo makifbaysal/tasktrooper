@@ -66,12 +66,12 @@ func buildOverlay(ctx context.Context, kit *ToolKit, idx domain.WorkspaceIndex) 
 	}
 
 	ov := &workspaceOverlay{root: root, stale: make(map[string]struct{}, len(paths)), reg: reg}
-	for _, rel := range paths {
+	for _, rel := range paths { //
 		ov.stale[rel] = struct{}{}
 		if !indexer.IsIndexablePath(rel) {
 			continue
 		}
-		if _, statErr := workspace.StatContained(root, rel); statErr != nil {
+		if _, statErr := workspace.StatContained(root, rel); statErr != nil { //
 			continue // deleted or leading out of the workspace: stale-filter only, nothing to parse
 		}
 		if len(ov.live) < maxOverlayParseFiles {
@@ -89,7 +89,7 @@ func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error
 		if !indexer.IsFullSHA(baseSHA) {
 			return nil, fmt.Errorf("index commit %q is not an object id", baseSHA)
 		}
-		out, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "--no-renames", "-z", "--end-of-options", baseSHA, "--"))
+		out, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "diff", "--no-ext-diff", "--no-textconv", "--name-status", "--no-renames", "-z", "--end-of-options", baseSHA, "--")) //
 		if err != nil {
 			return nil, err
 		}
@@ -97,7 +97,7 @@ func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error
 		for i := 0; i+1 < len(fields); i += 2 {
 			paths = append(paths, fields[i+1])
 		}
-		untracked, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "ls-files", "--others", "--exclude-standard", "-z"))
+		untracked, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "ls-files", "--others", "--exclude-standard", "-z")) //
 		if err != nil {
 			return nil, err
 		}
@@ -105,11 +105,11 @@ func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error
 		return paths, nil
 	}
 
-	out, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "status", "--porcelain", "--no-renames", "-z"))
+	out, err := indexer.OutputIn(root, exec.CommandContext(ctx, "git", "-c", noFSMonitor, "status", "--porcelain", "--no-renames", "-z")) //
 	if err != nil {
 		return nil, err
 	}
-	for _, entry := range splitNul(out) {
+	for _, entry := range splitNul(out) { //
 		if len(entry) > 3 {
 			paths = append(paths, entry[3:])
 		}
@@ -119,7 +119,7 @@ func gitChangedPaths(ctx context.Context, root, baseSHA string) ([]string, error
 
 func splitNul(out []byte) []string {
 	var fields []string
-	for _, f := range strings.Split(string(out), "\x00") {
+	for _, f := range strings.Split(string(out), "\x00") { //
 		if f != "" {
 			fields = append(fields, f)
 		}
@@ -140,8 +140,8 @@ func (o *workspaceOverlay) liveChunks() []chunker.Chunk {
 		return o.chunks
 	}
 	o.parsed = true
-	for _, rel := range o.live {
-		content, err := workspace.ReadFileContained(o.root, rel)
+	for _, rel := range o.live { //
+		content, err := workspace.ReadFileContained(o.root, rel) //
 		if err != nil {
 			continue
 		}
@@ -162,7 +162,7 @@ func (o *workspaceOverlay) symbolsNamed(name string) []domain.WorkspaceSymbol {
 	}
 	var out []domain.WorkspaceSymbol
 	seen := make(map[string]struct{})
-	for _, ch := range o.liveChunks() {
+	for _, ch := range o.liveChunks() { //
 		if ch.SymbolName != name || ch.Kind == "block" {
 			continue
 		}
@@ -190,7 +190,7 @@ func (o *workspaceOverlay) chunkFor(relPath, symbolName string) (chunker.Chunk, 
 	if o == nil {
 		return chunker.Chunk{}, false
 	}
-	for _, ch := range o.liveChunks() {
+	for _, ch := range o.liveChunks() { //
 		if ch.FilePath == relPath && ch.SymbolName == symbolName {
 			return ch, true
 		}
@@ -204,11 +204,11 @@ func (o *workspaceOverlay) liveEdges() []domain.WorkspaceEdge {
 	}
 	var edges []domain.WorkspaceEdge
 	byFile := make(map[string][]chunker.Chunk)
-	for _, ch := range o.liveChunks() {
+	for _, ch := range o.liveChunks() { //
 		byFile[ch.FilePath] = append(byFile[ch.FilePath], ch)
 	}
-	for _, rel := range o.live {
-		content, err := workspace.ReadFileContained(o.root, rel)
+	for _, rel := range o.live { //
+		content, err := workspace.ReadFileContained(o.root, rel) //
 		if err != nil {
 			continue
 		}
@@ -232,12 +232,12 @@ func (o *workspaceOverlay) searchLive(query string, limit int) []chunker.Chunk {
 		score int
 	}
 	var hits []scored
-	for _, ch := range o.liveChunks() {
+	for _, ch := range o.liveChunks() { //
 		name := strings.ToLower(ch.SymbolName)
 		sig := strings.ToLower(ch.Signature)
 		content := strings.ToLower(ch.Content)
 		score := 0
-		for _, tok := range tokens {
+		for _, tok := range tokens { //
 			switch {
 			case strings.Contains(name, tok):
 				score += 3
@@ -264,7 +264,7 @@ func (o *workspaceOverlay) searchLive(query string, limit int) []chunker.Chunk {
 		hits = hits[:limit]
 	}
 	out := make([]chunker.Chunk, 0, len(hits))
-	for _, h := range hits {
+	for _, h := range hits { //
 		out = append(out, h.chunk)
 	}
 	return out
@@ -281,7 +281,7 @@ func queryTokens(query string) []string {
 	})
 	seen := make(map[string]struct{}, len(raw))
 	var tokens []string
-	for _, tok := range raw {
+	for _, tok := range raw { //
 		if len(tok) < 3 {
 			continue
 		}

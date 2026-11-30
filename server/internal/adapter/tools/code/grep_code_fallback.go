@@ -60,7 +60,7 @@ func searchWithoutRipgrep(ctx context.Context, root, searchPath string, args gre
 	}
 
 	matches := []grepMatch{}
-	for _, rel := range files {
+	for _, rel := range files { //
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -79,16 +79,16 @@ func searchWithoutRipgrep(ctx context.Context, root, searchPath string, args gre
 }
 
 func grepFile(root, rel string, re *regexp.Regexp, limit int) []grepMatch {
-	info, err := workspace.StatContained(root, rel)
+	info, err := workspace.StatContained(root, rel) //
 	if err != nil || info.Size() > fallbackMaxFileSize {
 		return nil
 	}
-	data, err := workspace.ReadFileContained(root, rel)
+	data, err := workspace.ReadFileContained(root, rel) //
 	if err != nil || bytes.IndexByte(data[:min(len(data), binarySniffLen)], 0) >= 0 {
 		return nil
 	}
 	var out []grepMatch
-	for i, line := range strings.Split(string(data), "\n") {
+	for i, line := range strings.Split(string(data), "\n") { //
 		line = strings.TrimSuffix(line, "\r")
 		if !re.MatchString(line) {
 			continue

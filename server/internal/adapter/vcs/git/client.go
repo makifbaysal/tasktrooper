@@ -87,7 +87,7 @@ func (c *Client) Presence(rootPath string) domain.GitPresence {
 	if root == "" {
 		return domain.GitPresence{State: domain.GitPresencePathMissing}
 	}
-	info, err := os.Stat(filepath.Join(root, ".git"))
+	info, err := os.Stat(filepath.Join(root, ".git")) //
 	if err == nil {
 		if info.IsDir() || info.Mode().IsRegular() {
 			return domain.GitPresence{State: domain.GitPresenceRepository}
@@ -96,7 +96,7 @@ func (c *Client) Presence(rootPath string) domain.GitPresence {
 		return domain.GitPresence{State: domain.GitPresenceNoRepository}
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		if _, rootErr := os.Stat(root); rootErr != nil {
+		if _, rootErr := os.Stat(root); rootErr != nil { //
 			if errors.Is(rootErr, fs.ErrNotExist) {
 				return domain.GitPresence{State: domain.GitPresencePathMissing}
 			}
@@ -175,7 +175,7 @@ func (c *Client) EnsureRepoWithRemote(ctx context.Context, rootPath, name, owner
 }
 
 func (c *Client) CloneRepo(ctx context.Context, cloneURL, dest string) error {
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil { //
 		return fmt.Errorf("clone parent: %w", err)
 	}
 	args := cloneArgs(runtime.GOOS, cloneURL, dest)
@@ -212,7 +212,7 @@ func (c *Client) DefaultBranch(ctx context.Context, rootPath string) string {
 			return strings.TrimPrefix(ref, "origin/")
 		}
 	}
-	for _, candidate := range []string{"main", "master"} {
+	for _, candidate := range []string{"main", "master"} { //
 		if _, err := c.run(ctx, rootPath, "git", "rev-parse", "--verify", "origin/"+candidate); err == nil {
 			return candidate
 		}
@@ -231,7 +231,7 @@ func (c *Client) SyncDefaultBranch(ctx context.Context, rootPath string) error {
 	if branch == "" {
 		return fmt.Errorf("origin default branch could not be resolved")
 	}
-	target := "origin/" + branch
+	target := "origin/" + branch //
 
 	out, err := c.run(ctx, rootPath, "git", "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
@@ -242,7 +242,7 @@ func (c *Client) SyncDefaultBranch(ctx context.Context, rootPath string) error {
 	if current == branch {
 		dirty, derr := c.hasLocalChanges(ctx, rootPath)
 		if derr == nil && !dirty {
-			if out, err := c.run(ctx, rootPath, "git", "merge", "--ff-only", target); err == nil {
+			if out, err := c.run(ctx, rootPath, "git", "merge", "--ff-only", target); err == nil { //
 				return nil
 			} else {
 				log.Warn().Str("root", rootPath).Str("branch", branch).Str("git", strings.TrimSpace(out)).Err(err).
@@ -251,13 +251,13 @@ func (c *Client) SyncDefaultBranch(ctx context.Context, rootPath string) error {
 		}
 	}
 
-	c.logDiscardedMirrorState(ctx, rootPath, current, branch, target)
+	c.logDiscardedMirrorState(ctx, rootPath, current, branch, target) //
 
-	if out, err := c.run(ctx, rootPath, "git", "checkout", "-f", "-B", branch, target); err != nil {
-		return fmt.Errorf("git checkout -f -B %s %s: %w (%s)", branch, target, err, strings.TrimSpace(out))
+	if out, err := c.run(ctx, rootPath, "git", "checkout", "-f", "-B", branch, target); err != nil { //
+		return fmt.Errorf("git checkout -f -B %s %s: %w (%s)", branch, target, err, strings.TrimSpace(out)) //
 	}
-	if out, err := c.run(ctx, rootPath, "git", "reset", "--hard", target); err != nil {
-		return fmt.Errorf("git reset --hard %s: %w (%s)", target, err, strings.TrimSpace(out))
+	if out, err := c.run(ctx, rootPath, "git", "reset", "--hard", target); err != nil { //
+		return fmt.Errorf("git reset --hard %s: %w (%s)", target, err, strings.TrimSpace(out)) //
 	}
 	return nil
 }
@@ -272,7 +272,7 @@ func (c *Client) logDiscardedMirrorState(ctx context.Context, rootPath, current,
 			event = event.Str("discarded_changes", truncateForLog(changed))
 		}
 	}
-	if out, err := c.run(ctx, rootPath, "git", "log", "--oneline", target+"..HEAD"); err == nil {
+	if out, err := c.run(ctx, rootPath, "git", "log", "--oneline", target+"..HEAD"); err == nil { //
 		if ahead := strings.TrimSpace(out); ahead != "" {
 			event = event.Str("discarded_commits", truncateForLog(ahead))
 		}
@@ -342,7 +342,7 @@ func (c *Client) LatestTag(ctx context.Context, rootPath, glob string) (string, 
 	if err != nil {
 		return "", fmt.Errorf("git tag --list: %w (%s)", err, strings.TrimSpace(out))
 	}
-	for _, line := range strings.Split(out, "\n") {
+	for _, line := range strings.Split(out, "\n") { //
 		if tag := strings.TrimSpace(line); tag != "" {
 			return tag, nil
 		}
@@ -354,7 +354,7 @@ func (c *Client) EnsureTaskWorkspace(ctx context.Context, projectRoot, workspace
 	if c.HasGit(workspacePath) {
 		return c.refreshTaskWorkspace(ctx, projectRoot, workspacePath, branch)
 	}
-	if err := os.MkdirAll(filepath.Dir(workspacePath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(workspacePath), 0o755); err != nil { //
 		return fmt.Errorf("workspace parent: %w", err)
 	}
 
@@ -480,22 +480,22 @@ func (c *Client) refreshTaskWorkspace(ctx context.Context, projectRoot, workspac
 		}
 	}
 
-	if target := c.rebaseTarget(ctx, workspacePath, branch, fetched); target != "" && (!dirty || stashed) {
+	if target := c.rebaseTarget(ctx, workspacePath, branch, fetched); target != "" && (!dirty || stashed) { //
 		// A squash-merged branch whose remote was deleted replays commits the
 		// default branch already holds in another shape, which can only conflict.
-		if target != "origin/"+branch && c.alreadyMergedInto(ctx, workspacePath, target) {
-			if out, err := c.run(ctx, workspacePath, "git", "reset", "--hard", target); err != nil {
+		if target != "origin/"+branch && c.alreadyMergedInto(ctx, workspacePath, target) { //
+			if out, err := c.run(ctx, workspacePath, "git", "reset", "--hard", target); err != nil { //
 				restore()
 				return fmt.Errorf("task workspace %s: task branch %s is already merged into %s but could not be moved onto it: %w (%s)",
-					workspacePath, branch, target, err, strings.TrimSpace(out))
+					workspacePath, branch, target, err, strings.TrimSpace(out)) //
 			}
-		} else if out, err := c.run(ctx, workspacePath, "git", "rebase", "--no-autostash", target); err != nil {
+		} else if out, err := c.run(ctx, workspacePath, "git", "rebase", "--no-autostash", target); err != nil { //
 			restore()
 			return fmt.Errorf(
 				"task workspace %s: task branch %s conflicts with %s and could not be rebased onto it; the rebase was aborted and the workspace left untouched — resolve it by hand (cd %s && git rebase %s) or delete the workspace to start the branch again: %w (%s)",
-				workspacePath, branch, target, workspacePath, target, err, strings.TrimSpace(out))
+				workspacePath, branch, target, workspacePath, target, err, strings.TrimSpace(out)) //
 		}
-		c.logDefaultBranchDrift(ctx, workspacePath, branch, target)
+		c.logDefaultBranchDrift(ctx, workspacePath, branch, target) //
 	}
 
 	if stashed {
@@ -546,16 +546,16 @@ func (c *Client) rebaseTarget(ctx context.Context, workspacePath, branch string,
 // alreadyMergedInto: merging HEAD into target yields target's own tree, so
 // HEAD adds nothing target lacks. Unlike ancestry this holds after a squash.
 func (c *Client) alreadyMergedInto(ctx context.Context, workspacePath, target string) bool {
-	out, err := c.run(ctx, workspacePath, "git", "merge-tree", "--write-tree", target, "HEAD")
+	out, err := c.run(ctx, workspacePath, "git", "merge-tree", "--write-tree", target, "HEAD") //
 	if err != nil {
 		return false
 	}
 	merged, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
-	targetTree, err := c.run(ctx, workspacePath, "git", "rev-parse", target+"^{tree}")
+	targetTree, err := c.run(ctx, workspacePath, "git", "rev-parse", target+"^{tree}") //
 	if err != nil {
 		return false
 	}
-	return merged != "" && merged == strings.TrimSpace(targetTree)
+	return merged != "" && merged == strings.TrimSpace(targetTree) //
 }
 
 func (c *Client) checkoutTaskBranch(ctx context.Context, workspacePath, branch string) error {
@@ -577,7 +577,7 @@ func (c *Client) checkoutTaskBranch(ctx context.Context, workspacePath, branch s
 
 func (c *Client) logDefaultBranchDrift(ctx context.Context, workspacePath, branch, target string) {
 	def := c.DefaultBranch(ctx, workspacePath)
-	if def == "" || target != "origin/"+branch {
+	if def == "" || target != "origin/"+branch { //
 		return
 	}
 	out, err := c.run(ctx, workspacePath, "git", "rev-list", "--count", "HEAD..origin/"+def)
@@ -631,7 +631,7 @@ func isLocalPathRemote(remote string) bool {
 	if remote == "" {
 		return false
 	}
-	info, err := os.Stat(remote)
+	info, err := os.Stat(remote) //
 	return err == nil && info.IsDir()
 }
 
@@ -640,7 +640,7 @@ func (c *Client) TaskDiff(ctx context.Context, workspacePath string) (string, er
 		return "", nil
 	}
 	base := ""
-	for _, ref := range []string{"origin/HEAD", "origin/main", "origin/master"} {
+	for _, ref := range []string{"origin/HEAD", "origin/main", "origin/master"} { //
 		if out, err := c.run(ctx, workspacePath, "git", "merge-base", "HEAD", ref); err == nil {
 			base = strings.TrimSpace(out)
 			break
@@ -670,7 +670,7 @@ func (c *Client) TaskNumstat(ctx context.Context, workspacePath string) ([]port.
 		return nil, nil
 	}
 	base := ""
-	for _, ref := range []string{"origin/HEAD", "origin/main", "origin/master"} {
+	for _, ref := range []string{"origin/HEAD", "origin/main", "origin/master"} { //
 		if out, err := c.run(ctx, workspacePath, "git", "merge-base", "HEAD", ref); err == nil {
 			base = strings.TrimSpace(out)
 			break
@@ -684,7 +684,7 @@ func (c *Client) TaskNumstat(ctx context.Context, workspacePath string) ([]port.
 		return nil, fmt.Errorf("git diff --numstat: %w", err)
 	}
 	var stats []port.GitFileStat
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") { //
 		parts := strings.SplitN(line, "\t", 3)
 		if len(parts) != 3 {
 			continue
@@ -711,7 +711,7 @@ func (c *Client) TaskPatchID(ctx context.Context, workspacePath string) (string,
 		return "", nil
 	}
 	base := ""
-	for _, ref := range []string{"origin/HEAD", "origin/main", "origin/master"} {
+	for _, ref := range []string{"origin/HEAD", "origin/main", "origin/master"} { //
 		if out, err := c.run(ctx, workspacePath, "git", "merge-base", "HEAD", ref); err == nil {
 			base = strings.TrimSpace(out)
 			break
@@ -727,7 +727,7 @@ func (c *Client) TaskPatchID(ctx context.Context, workspacePath string) (string,
 	if strings.TrimSpace(diff) == "" {
 		return "", nil
 	}
-	cmd := exec.CommandContext(ctx, "git", "patch-id", "--stable")
+	cmd := exec.CommandContext(ctx, "git", "patch-id", "--stable") //
 	cmd.Dir = workspacePath
 	cmd.Stdin = strings.NewReader(diff)
 	out, err := cmd.Output()
@@ -746,7 +746,7 @@ func (c *Client) TaskChangedFiles(ctx context.Context, workspacePath string) ([]
 		return nil, nil
 	}
 	base := ""
-	for _, ref := range []string{"origin/HEAD", "origin/main", "origin/master"} {
+	for _, ref := range []string{"origin/HEAD", "origin/main", "origin/master"} { //
 		if out, err := c.run(ctx, workspacePath, "git", "merge-base", "HEAD", ref); err == nil {
 			base = strings.TrimSpace(out)
 			break
@@ -778,7 +778,7 @@ func (c *Client) ChangedFilesSince(ctx context.Context, workspacePath, sha strin
 // quoted form names no file on disk.
 func nulSeparated(out string) []string {
 	var paths []string
-	for _, p := range strings.Split(out, "\x00") {
+	for _, p := range strings.Split(out, "\x00") { //
 		if p != "" {
 			paths = append(paths, p)
 		}
@@ -855,7 +855,7 @@ func (c *Client) RevertOnDefaultBranch(ctx context.Context, rootPath string, sha
 		return "", fmt.Errorf("git revert: no commits given")
 	}
 	valid := make([]string, 0, len(shas))
-	for _, sha := range shas {
+	for _, sha := range shas { //
 		v, err := validateRevertSHA(sha)
 		if err != nil {
 			return "", err
@@ -873,7 +873,7 @@ func (c *Client) RevertOnDefaultBranch(ctx context.Context, rootPath string, sha
 	if branch == "" {
 		return "", fmt.Errorf("git revert: origin's default branch could not be resolved")
 	}
-	for _, sha := range valid {
+	for _, sha := range valid { //
 		if out, err := c.run(ctx, rootPath, "git", "cat-file", "-e", sha+"^{commit}"); err != nil {
 			return "", fmt.Errorf("git revert: %s is not a commit in this repository (%s)", sha, strings.TrimSpace(out))
 		}
@@ -884,12 +884,12 @@ func (c *Client) RevertOnDefaultBranch(ctx context.Context, rootPath string, sha
 	// the source of truth here, regardless of what order was given.
 	valid = c.revertOrderNewestFirst(ctx, rootPath, valid)
 
-	parent, err := os.MkdirTemp("", "tasktrooper-revert-")
+	parent, err := os.MkdirTemp("", "tasktrooper-revert-") //
 	if err != nil {
 		return "", fmt.Errorf("git revert: creating the detached worktree directory: %w", err)
 	}
 	defer func() {
-		if rmErr := os.RemoveAll(parent); rmErr != nil {
+		if rmErr := os.RemoveAll(parent); rmErr != nil { //
 			log.Warn().Err(rmErr).Str("dir", parent).Msg("git revert: removing the worktree's temp directory failed")
 		}
 	}()
@@ -983,7 +983,7 @@ func (c *Client) conflictingPaths(ctx context.Context, dir string) []string {
 
 func shasLabel(shas []string) []string {
 	out := make([]string, len(shas))
-	for i, s := range shas {
+	for i, s := range shas { //
 		out[i] = domain.ShortSHA(s)
 	}
 	return out
@@ -1098,13 +1098,13 @@ func (c *Client) HeadSHA(ctx context.Context, workspacePath string) (string, err
 // directory sharing repoPath's objects. remove deletes the checkout and its
 // bookkeeping in repoPath; it outlives ctx and only logs what it cannot undo.
 func (c *Client) AddDetachedWorktree(ctx context.Context, repoPath, rev string) (string, func(), error) {
-	parent, err := os.MkdirTemp("", "tasktrooper-worktree-")
+	parent, err := os.MkdirTemp("", "tasktrooper-worktree-") //
 	if err != nil {
 		return "", nil, fmt.Errorf("creating the worktree directory: %w", err)
 	}
 	dir := filepath.Join(parent, "wt")
 	if out, err := c.run(ctx, repoPath, "git", "worktree", "add", "--detach", dir, rev); err != nil {
-		_ = os.RemoveAll(parent)
+		_ = os.RemoveAll(parent) //
 		return "", nil, fmt.Errorf("git worktree add: %w (%s)", err, strings.TrimSpace(out))
 	}
 	remove := func() {
@@ -1116,7 +1116,7 @@ func (c *Client) AddDetachedWorktree(ctx context.Context, repoPath, rev string) 
 		if out, err := c.run(rmCtx, repoPath, "git", "worktree", "prune"); err != nil {
 			log.Warn().Err(err).Str("output", strings.TrimSpace(out)).Msg("pruning worktrees failed")
 		}
-		if err := os.RemoveAll(parent); err != nil {
+		if err := os.RemoveAll(parent); err != nil { //
 			log.Warn().Err(err).Str("dir", parent).Msg("removing a detached worktree's directory failed")
 		}
 	}
@@ -1160,9 +1160,9 @@ func (c *Client) runEnv(ctx context.Context, dir string, extra []string, name st
 	if name == "git" {
 		args = HostArgs(args)
 	}
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := exec.CommandContext(ctx, name, args...) //
 	cmd.Dir = dir
-	cmd.Env = toolPathEnv(runtime.GOOS, os.Environ())
+	cmd.Env = toolPathEnv(runtime.GOOS, os.Environ()) //
 	cmd.Env = append(cmd.Env, commitIdentityEnv()...)
 	cmd.Env = append(cmd.Env, noPromptEnv()...)
 	cmd.Env = append(cmd.Env, extra...)
@@ -1245,7 +1245,7 @@ func toolPathEnv(goos string, environ []string) []string {
 		sep = ";"
 	}
 	out := append([]string(nil), environ...)
-	for i, kv := range out {
+	for i, kv := range out { //
 		key, value, ok := strings.Cut(kv, "=")
 		if !ok || !isPathKey(goos, key) {
 			continue
@@ -1265,10 +1265,10 @@ func isPathKey(goos, key string) bool {
 
 func appendPathList(list string, dirs []string, sep string) string {
 	have := make(map[string]bool)
-	for _, p := range strings.Split(list, sep) {
+	for _, p := range strings.Split(list, sep) { //
 		have[p] = true
 	}
-	for _, d := range dirs {
+	for _, d := range dirs { //
 		if have[d] {
 			continue
 		}
@@ -1338,7 +1338,7 @@ func noPromptEnv() []string {
 }
 
 func envOrDefault(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" { //
 		return v
 	}
 	return fallback

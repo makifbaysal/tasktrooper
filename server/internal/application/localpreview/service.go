@@ -86,7 +86,7 @@ func (s *Service) reapStale() {
 	if s.workspaceRoot == "" {
 		return
 	}
-	for _, e := range loadState(s.workspaceRoot) {
+	for _, e := range loadState(s.workspaceRoot) { //
 		if e.PID <= 0 || !isStalePreview(e.PID, processCommand(e.PID), e.Command) {
 			continue
 		}
@@ -192,7 +192,7 @@ func (s *Service) Start(ctx context.Context, repositoryID, taskID uuid.UUID, com
 	if err != nil {
 		return domain.LocalPreview{}, fmt.Errorf("read task: %w", err)
 	}
-	root, err := s.repos.ResolveRootPath(ctx, repositoryID)
+	root, err := s.repos.ResolveRootPath(ctx, repositoryID) //
 	if err != nil {
 		return domain.LocalPreview{}, fmt.Errorf("resolve repository: %w", err)
 	}
@@ -214,7 +214,7 @@ func (s *Service) Start(ctx context.Context, repositoryID, taskID uuid.UUID, com
 		command, detectDetail = DetectRunCommand(workspacePath)
 	}
 	if command == "" {
-		msg := "could not detect a way to run this repository locally (looked for an npm dev/start script, a Makefile dev/run target, a Maven or Gradle Spring Boot/Quarkus project, or a Go module)"
+		msg := "could not detect a way to run this repository locally (looked for an npm dev/start script, a Makefile dev/run target, a Maven or Gradle Spring Boot/Quarkus project, or a Go module)" //
 		if detectDetail != "" {
 			msg += ": " + detectDetail
 		}
@@ -236,7 +236,7 @@ func (s *Service) Start(ctx context.Context, repositoryID, taskID uuid.UUID, com
 	cmd.Dir = workspacePath
 	// The app under test must not act with the person's GitHub login: one that
 	// creates repositories would create them in the real account.
-	cmd.Env = childenv.AgentWithoutGitHub(childenv.WithoutServer(os.Environ()))
+	cmd.Env = childenv.AgentWithoutGitHub(childenv.WithoutServer(os.Environ())) //
 	if s.repositoryHasLiveLocked(repositoryID) {
 		// Another task's preview of this repository most likely holds the
 		// framework's default port; hand this one a free port of its own
@@ -328,7 +328,7 @@ func (s *Service) wait(taskID uuid.UUID, p *process) {
 	defer s.waiters.Done()
 	err := p.cmd.Wait()
 	// Wait has finished copying output; hand over a last unterminated line.
-	for _, w := range []io.Writer{p.cmd.Stdout, p.cmd.Stderr} {
+	for _, w := range []io.Writer{p.cmd.Stdout, p.cmd.Stderr} { //
 		if c, ok := w.(io.Closer); ok {
 			_ = c.Close()
 		}
@@ -391,7 +391,7 @@ func (s *Service) stopLocked(p *process) {
 }
 
 func (s *Service) repositoryHasLiveLocked(repositoryID uuid.UUID) bool {
-	for _, p := range s.active {
+	for _, p := range s.active { //
 		if p.preview.RepositoryID == repositoryID && !p.exited() {
 			return true
 		}
@@ -401,7 +401,7 @@ func (s *Service) repositoryHasLiveLocked(repositoryID uuid.UUID) bool {
 
 func (s *Service) persistLocked() {
 	entries := make([]persistedEntry, 0, len(s.active))
-	for taskID, p := range s.active {
+	for taskID, p := range s.active { //
 		if p.cmd.Process == nil || p.exited() {
 			continue
 		}
@@ -438,7 +438,7 @@ func (s *Service) stopProcess(p *process) {
 func (s *Service) Close() {
 	s.mu.Lock()
 	procs := make([]*process, 0, len(s.active))
-	for _, p := range s.active {
+	for _, p := range s.active { //
 		procs = append(procs, p)
 	}
 	s.active = make(map[uuid.UUID]*process)
@@ -446,7 +446,7 @@ func (s *Service) Close() {
 	s.mu.Unlock()
 
 	var wg sync.WaitGroup
-	for _, p := range procs {
+	for _, p := range procs { //
 		wg.Add(1)
 		go func(p *process) {
 			defer wg.Done()
@@ -515,16 +515,16 @@ var packageMainPattern = regexp.MustCompile(`(?m)^package\s+main\s*$`)
 // hasRootMainPackage reports whether dir itself (not a subdirectory) holds a
 // "package main" .go file — the common case `go run .` targets.
 func hasRootMainPackage(dir string) bool {
-	entries, err := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir) //
 	if err != nil {
 		return false
 	}
-	for _, e := range entries {
+	for _, e := range entries { //
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, name))
+		data, err := os.ReadFile(filepath.Join(dir, name)) //
 		if err != nil {
 			continue
 		}
@@ -539,12 +539,12 @@ func hasRootMainPackage(dir string) bool {
 // for a deterministic pick when exactly one exists.
 func cmdMainPackages(dir string) []string {
 	cmdDir := filepath.Join(dir, "cmd")
-	entries, err := os.ReadDir(cmdDir)
+	entries, err := os.ReadDir(cmdDir) //
 	if err != nil {
 		return nil
 	}
 	var names []string
-	for _, e := range entries {
+	for _, e := range entries { //
 		if e.IsDir() && fileExists(filepath.Join(cmdDir, e.Name(), "main.go")) {
 			names = append(names, e.Name())
 		}
@@ -560,7 +560,7 @@ func mavenRunCommand(dir string) string {
 	if !fileExists(filepath.Join(dir, "mvnw")) {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "pom.xml"))
+	data, err := os.ReadFile(filepath.Join(dir, "pom.xml")) //
 	if err != nil {
 		return ""
 	}
@@ -581,8 +581,8 @@ func gradleRunCommand(dir string) string {
 		return ""
 	}
 	var content string
-	for _, name := range []string{"build.gradle.kts", "build.gradle"} {
-		if data, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
+	for _, name := range []string{"build.gradle.kts", "build.gradle"} { //
+		if data, err := os.ReadFile(filepath.Join(dir, name)); err == nil { //
 			content = string(data)
 			break
 		}
@@ -600,12 +600,12 @@ func gradleRunCommand(dir string) string {
 }
 
 func fileExists(path string) bool {
-	_, err := os.Stat(path)
+	_, err := os.Stat(path) //
 	return err == nil
 }
 
 func hasNPMScript(dir, script string) bool {
-	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	data, err := os.ReadFile(filepath.Join(dir, "package.json")) //
 	if err != nil {
 		return false
 	}
@@ -614,12 +614,12 @@ func hasNPMScript(dir, script string) bool {
 }
 
 func makeHasTarget(dir, target string) bool {
-	data, err := os.ReadFile(filepath.Join(dir, "Makefile"))
+	data, err := os.ReadFile(filepath.Join(dir, "Makefile")) //
 	if err != nil {
 		return false
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if strings.HasPrefix(line, target+":") {
+	for _, line := range strings.Split(string(data), "\n") { //
+		if strings.HasPrefix(line, target+":") { //
 			return true
 		}
 	}

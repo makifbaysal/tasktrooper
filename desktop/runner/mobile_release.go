@@ -305,9 +305,9 @@ var releaseScriptDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // something that is outside an unresolved root by construction.
 func resolveReleaseScript(root, script, named string) (string, *rpcError) {
 	missing := failure(codeBadRequest,
-		"%s is not in this checkout. The release script is generated into the repository by TaskTrooper; if it is missing, the store target has not been saved for this app", named)
+		"%s is not in this checkout. The release script is generated into the repository by TaskTrooper; if it is missing, the store target has not been saved for this app", named) //
 
-	info, err := os.Lstat(script)
+	info, err := os.Lstat(script) //
 	if err != nil {
 		return "", missing
 	}
@@ -333,7 +333,7 @@ func resolveReleaseScript(root, script, named string) (string, *rpcError) {
 		return "", failure(codeBadRequest, "%s: %v", named, err)
 	}
 
-	info, err = os.Stat(resolved)
+	info, err = os.Stat(resolved) //
 	if err != nil {
 		return "", missing
 	}
@@ -370,7 +370,7 @@ func checkReleaseScriptDigest(script, want, named string) *rpcError {
 	if !releaseScriptDigest.MatchString(want) {
 		return failure(codeBadRequest, "script_sha256 is not a lowercase hex sha-256 digest")
 	}
-	f, err := os.Open(script)
+	f, err := os.Open(script) //
 	if err != nil {
 		return failure(codeBadRequest, "%s could not be read: %v", named, err)
 	}
@@ -381,7 +381,7 @@ func checkReleaseScriptDigest(script, want, named string) *rpcError {
 	}
 	if got := hex.EncodeToString(sum.Sum(nil)); got != want {
 		return failure(codeBadRequest,
-			"%s is not the script this release is for: it hashes to %s and the call named %s. Something in this checkout changed the release script; re-save the store target to regenerate it", named, got, want)
+			"%s is not the script this release is for: it hashes to %s and the call named %s. Something in this checkout changed the release script; re-save the store target to regenerate it", named, got, want) //
 	}
 	return nil
 }
@@ -443,8 +443,8 @@ var releasePathBase = strings.Join([]string{
 // directory.
 func releaseEnviron(cfg config, knobs []string) []string {
 	env := make([]string, 0, len(releaseInheritedEnv)+len(knobs)+4)
-	for _, name := range releaseInheritedEnv {
-		value, ok := os.LookupEnv(name)
+	for _, name := range releaseInheritedEnv { //
+		value, ok := os.LookupEnv(name) //
 		if !ok || value == "" {
 			continue
 		}
@@ -475,7 +475,7 @@ func usableJavaHome(dir string) bool {
 	if !filepath.IsAbs(dir) {
 		return false
 	}
-	info, err := os.Stat(filepath.Join(dir, "bin", "java"))
+	info, err := os.Stat(filepath.Join(dir, "bin", "java")) //
 	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0
 }
 
@@ -492,10 +492,10 @@ func releasePath(cfg config) string {
 		seen[dir] = true
 		dirs = append(dirs, dir)
 	}
-	for _, dir := range filepath.SplitList(releasePathBase) {
+	for _, dir := range filepath.SplitList(releasePathBase) { //
 		add(dir)
 	}
-	for _, bin := range []string{cfg.gitBin, cfg.xcrunBin, cfg.adbBin, cfg.emulatorBin} {
+	for _, bin := range []string{cfg.gitBin, cfg.xcrunBin, cfg.adbBin, cfg.emulatorBin} { //
 		if bin != "" {
 			add(filepath.Dir(bin))
 		}
@@ -527,7 +527,7 @@ var releaseAlwaysRedact = []string{"_PASSWORD", "_SECRET", "_ALIAS"}
 var releasePasswordClass = []string{"_PASSWORD", "_SECRET"}
 
 func hasReleaseSuffix(name string, suffixes []string) bool {
-	for _, suffix := range suffixes {
+	for _, suffix := range suffixes { //
 		if strings.HasSuffix(name, suffix) {
 			return true
 		}
@@ -544,7 +544,7 @@ func checkReleaseSecrets(secrets map[string]string) (map[string]string, *rpcErro
 	}
 	total := 0
 	out := make(map[string]string, len(secrets))
-	for name, value := range secrets {
+	for name, value := range secrets { //
 		if !releaseSecretName.MatchString(name) {
 			return nil, failure(codeBadRequest, "secret name %q is not one the release script reads", name)
 		}
@@ -629,7 +629,7 @@ func writeReleaseRun(root, callID, scriptsDir string, secrets map[string]string)
 	noop := func() {}
 	var files releaseFiles
 	if root == "" {
-		root = os.TempDir()
+		root = os.TempDir() //
 	}
 
 	var seed [16]byte
@@ -638,14 +638,14 @@ func writeReleaseRun(root, callID, scriptsDir string, secrets map[string]string)
 	}
 	name := releaseDirPrefix + hex.EncodeToString(seed[:])
 	dir := filepath.Join(root, name)
-	if err := os.Mkdir(dir, 0o700); err != nil {
+	if err := os.Mkdir(dir, 0o700); err != nil { //
 		return files, noop, failure(codeInternal, "could not create the signing material directory: %v", err)
 	}
 	files.name = name + ".sh"
 	files.wrapper = filepath.Join(scriptsDir, files.name)
 	files.workdir = filepath.Join(dir, releaseWorkDirName)
 	remove := func() {
-		if err := os.RemoveAll(dir); err != nil {
+		if err := os.RemoveAll(dir); err != nil { //
 			// Loud, because the failure is a signing key still sitting on
 			// somebody's disk with nothing left to clean it up but the sweep on
 			// the next start.
@@ -653,7 +653,7 @@ func writeReleaseRun(root, callID, scriptsDir string, secrets map[string]string)
 		}
 		// Ordinarily already gone: the wrapper unlinks itself on its first
 		// line. This covers the run that never got as far as exec.
-		if err := os.Remove(files.wrapper); err != nil && !os.IsNotExist(err) {
+		if err := os.Remove(files.wrapper); err != nil && !os.IsNotExist(err) { //
 			log.Warn().Err(err).Str("call", callID).Str("path", files.wrapper).Msg("could not remove the run's wrapper script")
 		}
 	}
@@ -672,7 +672,7 @@ func writeReleaseRun(root, callID, scriptsDir string, secrets map[string]string)
 	// agent-server's internal/application/storeops/pipeline/script.go, and the
 	// keychain now lives inside this directory because the script builds its
 	// KEYCHAIN path out of that WORKDIR.
-	if err := os.Mkdir(files.workdir, 0o700); err != nil {
+	if err := os.Mkdir(files.workdir, 0o700); err != nil { //
 		return files, remove, failure(codeInternal, "could not create the release's working directory: %v", err)
 	}
 
@@ -680,11 +680,11 @@ func writeReleaseRun(root, callID, scriptsDir string, secrets map[string]string)
 	// Sorted, so two identical calls produce an identical file and a diff
 	// between two runs is about what changed rather than about map order.
 	names := make([]string, 0, len(secrets))
-	for name := range secrets {
+	for name := range secrets { //
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	for _, name := range names {
+	for _, name := range names { //
 		// Single-quoted with the one escape a single-quoted shell word has.
 		// Newlines inside are fine and are expected: a base64 secret arrives
 		// wrapped.
@@ -697,7 +697,7 @@ func writeReleaseRun(root, callID, scriptsDir string, secrets map[string]string)
 	files.secrets = filepath.Join(dir, releaseSecretsFile)
 	// O_EXCL and 0600: created here or not at all, and nothing but this user
 	// can read what is in it.
-	f, err := os.OpenFile(files.secrets, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := os.OpenFile(files.secrets, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //
 	if err != nil {
 		return files, remove, failure(codeInternal, "could not create the signing material file: %v", err)
 	}
@@ -712,7 +712,7 @@ func writeReleaseRun(root, callID, scriptsDir string, secrets map[string]string)
 	// 0700 and O_EXCL for the same reasons, even though it holds no secret: it
 	// is a program this runner is about to execute, and one another process
 	// could have put there is one this runner would execute instead.
-	w, err := os.OpenFile(files.wrapper, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
+	w, err := os.OpenFile(files.wrapper, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700) //
 	if err != nil {
 		return files, remove, failure(codeInternal, "could not create the run's wrapper script: %v", err)
 	}
@@ -754,13 +754,13 @@ type releaseFiles struct {
 // of the script's own, under a name with no prefix to recognise, and were swept
 // by nothing at all.
 func sweepReleaseSecrets(root string) {
-	entries, err := os.ReadDir(root)
+	entries, err := os.ReadDir(root) //
 	if err != nil {
 		log.Debug().Err(err).Str("dir", root).Msg("could not scan for stale signing material")
 		return
 	}
 	swept := 0
-	for _, entry := range entries {
+	for _, entry := range entries { //
 		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), releaseDirPrefix) {
 			continue
 		}
@@ -771,7 +771,7 @@ func sweepReleaseSecrets(root string) {
 		if !ownedByThisUser(info) {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
+		if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil { //
 			log.Warn().Err(err).Str("dir", entry.Name()).Msg("could not remove stale signing material")
 			continue
 		}
@@ -811,18 +811,18 @@ func sweepReleaseKeychains(security string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	listed, err := exec.CommandContext(ctx, security, "list-keychains", "-d", "user").Output()
+	listed, err := exec.CommandContext(ctx, security, "list-keychains", "-d", "user").Output() //
 	if err != nil {
 		log.Debug().Err(err).Msg("could not read the keychain search list")
 		return
 	}
 	swept := 0
-	for _, line := range strings.Split(string(listed), "\n") {
+	for _, line := range strings.Split(string(listed), "\n") { //
 		path := strings.Trim(strings.TrimSpace(line), `"`)
 		if path == "" || filepath.Base(path) != releaseKeychainName {
 			continue
 		}
-		if err := exec.CommandContext(ctx, security, "delete-keychain", path).Run(); err != nil {
+		if err := exec.CommandContext(ctx, security, "delete-keychain", path).Run(); err != nil { //
 			log.Warn().Err(err).Str("keychain", path).Msg("could not remove a stale release keychain")
 			continue
 		}
@@ -876,7 +876,7 @@ func sweepReleaseWrappers(root string) {
 		if !strings.HasPrefix(name, releaseDirPrefix) || !strings.HasSuffix(name, ".sh") {
 			return nil
 		}
-		if removeErr := os.Remove(path); removeErr != nil {
+		if removeErr := os.Remove(path); removeErr != nil { //
 			log.Warn().Err(removeErr).Str("path", path).Msg("could not remove a stale release wrapper")
 			return nil
 		}
@@ -909,7 +909,7 @@ func newSecretRedactor(secrets map[string]string) func([]byte) []byte {
 	}
 	type pair struct{ from, to []byte }
 	pairs := make([]pair, 0, 4*len(secrets))
-	for name, value := range secrets {
+	for name, value := range secrets { //
 		marker := []byte("[redacted " + name + "]")
 		minLen := releaseRedactMinLen
 		if hasReleaseSuffix(name, releaseAlwaysRedact) {
@@ -918,7 +918,7 @@ func newSecretRedactor(secrets map[string]string) func([]byte) []byte {
 
 		kept, skipped := 0, 0
 		seen := make(map[string]bool)
-		for _, part := range releaseSecretParts(value) {
+		for _, part := range releaseSecretParts(value) { //
 			if seen[part] {
 				continue
 			}
@@ -960,7 +960,7 @@ func newSecretRedactor(secrets map[string]string) func([]byte) []byte {
 	// Longest first, so a value that contains another is replaced whole.
 	sort.Slice(pairs, func(i, j int) bool { return len(pairs[i].from) > len(pairs[j].from) })
 	return func(line []byte) []byte {
-		for _, p := range pairs {
+		for _, p := range pairs { //
 			line = bytes.ReplaceAll(line, p.from, p.to)
 		}
 		return line
@@ -988,7 +988,7 @@ func newSecretRedactor(secrets map[string]string) func([]byte) []byte {
 func releaseSecretParts(value string) []string {
 	parts := []string{value}
 	if strings.Contains(value, "\n") {
-		for _, line := range strings.Split(value, "\n") {
+		for _, line := range strings.Split(value, "\n") { //
 			if line = strings.TrimRight(line, "\r"); line != "" {
 				parts = append(parts, line)
 			}
@@ -1010,7 +1010,7 @@ func runRelease(ctx context.Context, c *call, p *preparedRelease, files releaseF
 	// nothing a call sent is part of the program's name. `$0` is then relative,
 	// and both of its readers resolve it from this directory: the wrapper's own
 	// rm, and the release script's cd to its project, before any other cd.
-	cmd := exec.Command("./"+files.name, p.script, p.channel, files.secrets)
+	cmd := exec.Command("./"+files.name, p.script, p.channel, files.secrets) //
 	cmd.Dir = filepath.Dir(p.script)
 	// The child's WHOLE environment, built from an allowlist by releaseEnviron
 	// rather than inherited. Two things have to stay true on this line: the
@@ -1109,12 +1109,12 @@ func runRelease(ctx context.Context, c *call, p *preparedRelease, files releaseF
 // run touched — see below.
 func findReleaseArtifact(project string, started time.Time) string {
 	dir := filepath.Join(project, "build", "mobile-release")
-	entries, err := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir) //
 	if err != nil {
 		return ""
 	}
 	newest, newestAt := "", time.Time{}
-	for _, entry := range entries {
+	for _, entry := range entries { //
 		if entry.IsDir() {
 			continue
 		}

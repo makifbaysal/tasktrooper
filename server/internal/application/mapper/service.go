@@ -155,7 +155,7 @@ func (s *Service) renderSkeletons(root string, paths []string) string {
 	limit := s.skeletonCharLimit()
 	var sections []string
 	used := 0
-	for _, rel := range paths {
+	for _, rel := range paths { //
 		if !isSkeletonPath(rel) {
 			continue
 		}
@@ -177,7 +177,7 @@ func (s *Service) renderSkeletons(root string, paths []string) string {
 }
 
 func (s *Service) extractFileSkeleton(root, fileRel, relPath string) (FileSkeleton, error) {
-	content, err := workspace.ReadFileContained(root, fileRel)
+	content, err := workspace.ReadFileContained(root, fileRel) //
 	if err != nil {
 		return FileSkeleton{}, fmt.Errorf("read skeleton file: %w", err)
 	}

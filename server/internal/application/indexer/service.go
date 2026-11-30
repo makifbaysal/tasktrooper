@@ -184,7 +184,7 @@ func (s *Service) SearchProject(ctx context.Context, projectID uuid.UUID, query 
 	if err != nil {
 		return nil, fmt.Errorf("search chunks: %w", err)
 	}
-	for i := range chunks {
+	for i := range chunks { //
 		chunks[i].Embedding = nil
 	}
 	return chunks, nil
@@ -209,7 +209,7 @@ func (s *Service) StopIndexProject(projectID uuid.UUID) bool {
 		stopped = true
 	}
 	prefix := projectID.String() + "|"
-	for key, cancel := range s.branchRunning {
+	for key, cancel := range s.branchRunning { //
 		if strings.HasPrefix(key, prefix) {
 			cancel()
 			stopped = true
@@ -560,7 +560,7 @@ func (s *Service) runIndexPass(ctx context.Context, index domain.WorkspaceIndex,
 		return s.runWorkList(ctx, index, absRoot, paths, treeText, workList, workers, prov, pass)
 	}
 
-	for i, rel := range workList {
+	for i, rel := range workList { //
 		if err := ctx.Err(); err != nil {
 
 			msg := fmt.Sprintf("indexing stopped after %d/%d files; the next run continues from here", i, len(workList))
@@ -618,7 +618,7 @@ func (s *Service) runWorkList(
 
 	var done int64
 	total := len(workList)
-	for _, rel := range workList {
+	for _, rel := range workList { //
 		rel := rel
 		group.Go(func() error {
 			if err := groupCtx.Err(); err != nil {
@@ -755,7 +755,7 @@ func (s *Service) persistFile(
 	prov *passProvenance,
 ) error {
 	unembedded := 0
-	for i := range chunks {
+	for i := range chunks { //
 		input := FormatEmbedInput(chunks[i].FilePath, chunks[i].SymbolName, chunks[i].Signature, capEmbedContent(chunks[i].Content))
 		budget := s.embedBudget
 		if budget <= 0 {
@@ -780,10 +780,10 @@ func (s *Service) persistFile(
 		}
 		chunks[i].IndexID = indexID
 	}
-	for i := range symbols {
+	for i := range symbols { //
 		symbols[i].IndexID = indexID
 	}
-	for i := range edges {
+	for i := range edges { //
 		edges[i].IndexID = indexID
 	}
 	if len(symbols) > 0 {
@@ -869,7 +869,7 @@ func (s *Service) stampIndexCommit(ctx context.Context, index *domain.WorkspaceI
 }
 
 func GitHeadSHA(root string) string {
-	out, err := OutputIn(root, exec.Command("git", "rev-parse", "HEAD"))
+	out, err := OutputIn(root, exec.Command("git", "rev-parse", "HEAD")) //
 	if err != nil {
 		return ""
 	}
@@ -877,7 +877,7 @@ func GitHeadSHA(root string) string {
 }
 
 func (s *Service) processFile(root, relPath string) ([]domain.WorkspaceChunk, []domain.WorkspaceSymbol, []domain.WorkspaceEdge, error) {
-	content, err := workspace.ReadFileContained(root, relPath)
+	content, err := workspace.ReadFileContained(root, relPath) //
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -891,7 +891,7 @@ func (s *Service) processFile(root, relPath string) ([]domain.WorkspaceChunk, []
 	symbols := make([]domain.WorkspaceSymbol, 0, len(rawChunks))
 	seenSymbols := make(map[string]struct{})
 
-	for _, ch := range rawChunks {
+	for _, ch := range rawChunks { //
 		chunkID := uuid.New()
 		chunks = append(chunks, domain.WorkspaceChunk{
 			ID:         chunkID,
@@ -940,26 +940,26 @@ func BuildFileEdges(relPath string, content []byte, chunks []chunker.Chunk) []do
 	case strings.HasSuffix(lower, ".go"):
 		importEdges, err := graph.ExtractGoImports(relPath, content)
 		if err == nil {
-			for _, e := range importEdges {
+			for _, e := range importEdges { //
 				edges = append(edges, domainEdgeFromGraph(e))
 			}
 		}
 		callEdges, err := graph.BuildGoCallGraph(relPath, content)
 		if err == nil {
-			for _, e := range callEdges {
+			for _, e := range callEdges { //
 				edges = append(edges, domainEdgeFromGraph(e))
 			}
 		}
 	case graph.HasGrammarGraph(relPath):
 
-		for _, e := range graph.ExtractImports(relPath, content) {
+		for _, e := range graph.ExtractImports(relPath, content) { //
 			edges = append(edges, domainEdgeFromGraph(e))
 		}
-		for _, ch := range chunks {
+		for _, ch := range chunks { //
 			if !callableChunkKinds[ch.Kind] {
 				continue
 			}
-			for _, e := range graph.BuildCallGraphInRange(relPath, ch.SymbolName, content, ch.StartLine, ch.EndLine) {
+			for _, e := range graph.BuildCallGraphInRange(relPath, ch.SymbolName, content, ch.StartLine, ch.EndLine) { //
 				edges = append(edges, domainEdgeFromGraph(e))
 			}
 		}
@@ -998,7 +998,7 @@ func isTransientEmbedError(err error) bool {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	for _, marker := range []string{
+	for _, marker := range []string{ //
 		"embeddings unreachable", "connection reset", "connection refused", "broken pipe",
 		"unexpected eof", "embeddings returned 502", "embeddings returned 503", "embeddings returned 504",
 	} {

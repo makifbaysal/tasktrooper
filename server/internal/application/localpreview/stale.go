@@ -18,7 +18,7 @@ const nextDevLock = ".next/dev/lock"
 // never stopped. Without this the preview's own `next dev` exits the moment
 // it starts.
 func releaseStaleDevServer(workspacePath string) {
-	data, err := os.ReadFile(filepath.Join(workspacePath, filepath.FromSlash(nextDevLock)))
+	data, err := os.ReadFile(filepath.Join(workspacePath, filepath.FromSlash(nextDevLock))) //
 	if err != nil {
 		return
 	}

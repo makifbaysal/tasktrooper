@@ -78,8 +78,8 @@ func worktreeFingerprint(ctx context.Context, root string) (string, bool) {
 	dirty := slices.Clone(state.dirty)
 	slices.Sort(dirty)
 	h := sha256.New()
-	for _, rel := range dirty {
-		info, err := workspace.LstatContained(root, rel)
+	for _, rel := range dirty { //
+		info, err := workspace.LstatContained(root, rel) //
 		if err != nil {
 			fmt.Fprintf(h, "%s\x00-\x00", rel)
 			continue

@@ -145,7 +145,7 @@ func (s *Service) StartTestBuilds(ctx context.Context, repositoryID uuid.UUID, t
 	if err != nil {
 		return nil, err
 	}
-	repo, err := s.repos.Get(ctx, repositoryID)
+	repo, err := s.repos.Get(ctx, repositoryID) //
 	if err != nil {
 		return nil, fmt.Errorf("storeops: loading repository: %w", err)
 	}
@@ -168,7 +168,7 @@ func (s *Service) StartTestBuilds(ctx context.Context, repositoryID uuid.UUID, t
 	explicit := len(platforms) > 0
 	var started []domain.StoreTestBuild
 	var errs []error
-	for _, app := range apps {
+	for _, app := range apps { //
 		if explicit && !slices.Contains(platforms, app.Platform) {
 			continue
 		}
@@ -188,7 +188,7 @@ func (s *Service) StartTestBuilds(ctx context.Context, repositoryID uuid.UUID, t
 		}
 	}
 	if explicit {
-		for _, p := range platforms {
+		for _, p := range platforms { //
 			if !slices.ContainsFunc(apps, func(a domain.MobileStoreApp) bool { return a.Platform == p }) {
 				errs = append(errs, fmt.Errorf("%s: %w", p, domain.ErrTestBuildNoStoreApp))
 			}
@@ -342,7 +342,7 @@ func (s *Service) skipTestBuilds(ctx context.Context, client any, app domain.Mob
 		return
 	}
 	skip := map[string]bool{}
-	for _, b := range builds {
+	for _, b := range builds { //
 		if b.Trigger != domain.TestBuildTriggerRelease {
 			skip[b.BuildNumber] = true
 		}
@@ -658,7 +658,7 @@ func (r *testBuildRun) build_(ctx context.Context, engine string) (string, error
 			return "", err
 		}
 		files := make([]port.PipelineFile, 0, len(artifacts))
-		for _, a := range artifacts {
+		for _, a := range artifacts { //
 			files = append(files, port.PipelineFile{Path: a.Path, Body: a.Body, Mode: a.Mode})
 		}
 		req.Repository = r.repo
@@ -670,7 +670,7 @@ func (r *testBuildRun) build_(ctx context.Context, engine string) (string, error
 			r.build.RunURL = url
 			r.save(ctx)
 		}
-		defer os.RemoveAll(req.ArtifactDir)
+		defer os.RemoveAll(req.ArtifactDir) //
 		result, err = r.tb.Actions.Run(ctx, req)
 		if result.RunURL != "" {
 			r.build.RunURL = result.RunURL
@@ -684,7 +684,7 @@ func (r *testBuildRun) build_(ctx context.Context, engine string) (string, error
 }
 
 func scriptBody(artifacts []pipeline.Artifact) string {
-	for _, a := range artifacts {
+	for _, a := range artifacts { //
 		if path.Ext(a.Path) == ".sh" {
 			return a.Body
 		}
@@ -702,7 +702,7 @@ func (r *testBuildRun) keepArtifact(ctx context.Context, produced string) (strin
 	if r.tb.ArtifactDir == "" {
 		return "", errors.New("storeops: no directory is configured to keep test builds in")
 	}
-	if err := os.MkdirAll(r.tb.ArtifactDir, 0o700); err != nil {
+	if err := os.MkdirAll(r.tb.ArtifactDir, 0o700); err != nil { //
 		return "", fmt.Errorf("storeops: creating the test build directory: %w", err)
 	}
 	dest := filepath.Join(r.tb.ArtifactDir, r.build.ID.String()+".aab")
@@ -724,7 +724,7 @@ func (r *testBuildRun) pruneArtifacts(ctx context.Context) {
 		return
 	}
 	kept := 0
-	for _, b := range builds {
+	for _, b := range builds { //
 		if b.ID == r.build.ID || b.ArtifactPath == "" {
 			continue
 		}
@@ -732,7 +732,7 @@ func (r *testBuildRun) pruneArtifacts(ctx context.Context) {
 		if kept <= keptArtifacts {
 			continue
 		}
-		if err := os.Remove(b.ArtifactPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(b.ArtifactPath); err != nil && !errors.Is(err, os.ErrNotExist) { //
 			log.Warn().Err(err).Str("path", b.ArtifactPath).Msg("storeops: removing an old test bundle failed")
 			continue
 		}
@@ -744,12 +744,12 @@ func (r *testBuildRun) pruneArtifacts(ctx context.Context) {
 }
 
 func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+	in, err := os.Open(src) //
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //
 	if err != nil {
 		return err
 	}
@@ -873,7 +873,7 @@ func (r *testBuildRun) distribute(ctx context.Context) {
 
 func mergeGroups(have, add []string) []string {
 	out := append([]string{}, have...)
-	for _, g := range add {
+	for _, g := range add { //
 		if !slices.Contains(out, g) {
 			out = append(out, g)
 		}
@@ -901,7 +901,7 @@ func (s *Service) autoGroups(ctx context.Context, tb *testBuilds, repositoryID u
 		return nil, err
 	}
 	var ids []string
-	for _, g := range all {
+	for _, g := range all { //
 		if g.Internal && !g.AllBuilds {
 			ids = append(ids, g.ID)
 		}
@@ -919,7 +919,7 @@ func (s *Service) allBuildsGroups(ctx context.Context, tb *testBuilds, app domai
 		return nil
 	}
 	var ids []string
-	for _, g := range all {
+	for _, g := range all { //
 		if g.Internal && g.AllBuilds {
 			ids = append(ids, g.ID)
 		}
@@ -946,7 +946,7 @@ func (s *Service) openBuild(ctx context.Context, tb *testBuilds, app domain.Mobi
 		}
 		var add, missing []string
 		external := false
-		for _, id := range groups {
+		for _, id := range groups { //
 			idx := slices.IndexFunc(all, func(g port.BetaGroup) bool { return g.ID == id })
 			if idx < 0 {
 				// A group deleted in App Store Connect must not stop the build
@@ -987,7 +987,7 @@ func (s *Service) openBuild(ctx context.Context, tb *testBuilds, app domain.Mobi
 		}
 		artifact := build.ArtifactPath
 		if artifact != "" {
-			if _, err := os.Stat(artifact); err != nil {
+			if _, err := os.Stat(artifact); err != nil { //
 				artifact = ""
 			}
 		}
@@ -995,7 +995,7 @@ func (s *Service) openBuild(ctx context.Context, tb *testBuilds, app domain.Mobi
 		if label := build.Label(); label != "" {
 			name += " (" + label + ")"
 		}
-		for _, track := range groups {
+		for _, track := range groups { //
 			if err := testTrackAllowed(track); err != nil {
 				return err
 			}
@@ -1185,7 +1185,7 @@ func (s *Service) TestGroups(ctx context.Context, repositoryID uuid.UUID, platfo
 			return nil, fmt.Errorf("storeops: listing TestFlight groups: %w", err)
 		}
 		out := make([]domain.StoreTestGroup, 0, len(groups))
-		for _, g := range groups {
+		for _, g := range groups { //
 			kind := "external"
 			if g.Internal {
 				kind = "internal"
@@ -1211,7 +1211,7 @@ func (s *Service) TestGroups(ctx context.Context, repositoryID uuid.UUID, platfo
 			return nil, fmt.Errorf("storeops: listing Play tracks: %w", err)
 		}
 		out := make([]domain.StoreTestGroup, 0, len(tracks))
-		for _, t := range tracks {
+		for _, t := range tracks { //
 			if testTrackAllowed(t.Name) != nil {
 				continue
 			}
@@ -1237,8 +1237,8 @@ func playTrackKind(track string) string {
 
 func newestVersionCode(t port.PlayTrack) string {
 	var best int64
-	for _, rel := range t.Releases {
-		for _, vc := range rel.VersionCodes {
+	for _, rel := range t.Releases { //
+		for _, vc := range rel.VersionCodes { //
 			best = max(best, vc)
 		}
 	}
@@ -1257,7 +1257,7 @@ func (s *Service) SetTestAutoGroups(ctx context.Context, repositoryID uuid.UUID,
 		return ErrInvalidPlatform
 	}
 	if platform == domain.MobileStorePlatformAndroid {
-		for _, g := range groups {
+		for _, g := range groups { //
 			if err := testTrackAllowed(g); err != nil {
 				return err
 			}
@@ -1311,7 +1311,7 @@ func (s *Service) TestGroupTesters(ctx context.Context, repositoryID uuid.UUID, 
 		return nil, fmt.Errorf("storeops: listing the group's testers: %w", err)
 	}
 	out := make([]domain.StoreTester, 0, len(testers))
-	for _, t := range testers {
+	for _, t := range testers { //
 		out = append(out, domain.StoreTester{ID: t.ID, Email: t.Email, FirstName: t.FirstName, LastName: t.LastName, State: t.State})
 	}
 	return out, nil
@@ -1390,7 +1390,7 @@ func (s *Service) SweepTestBuilds(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	for _, build := range builds {
+	for _, build := range builds { //
 		if build.Status != domain.TestBuildActionRequired || build.Platform != domain.MobileStorePlatformIOS {
 			continue
 		}
@@ -1429,7 +1429,7 @@ func (s *Service) ResumeTestBuilds(ctx context.Context) {
 		log.Warn().Err(err).Msg("storeops: listing unfinished test builds failed")
 		return
 	}
-	for _, build := range builds {
+	for _, build := range builds { //
 		app, err := s.apps.Get(ctx, build.RepositoryID, build.Platform)
 		if err != nil {
 			continue

@@ -42,7 +42,7 @@ func WalkIndexableFiles(root string, opts IndexWalkOptions) ([]string, error) {
 		return nil, err
 	}
 	filtered := make([]string, 0, len(paths))
-	for _, rel := range paths {
+	for _, rel := range paths { //
 		if !isIndexableExt(rel) {
 			continue
 		}
@@ -62,7 +62,7 @@ func WalkIndexableFiles(root string, opts IndexWalkOptions) ([]string, error) {
 }
 
 func hasGeneratedHead(root, rel string) (bool, error) {
-	f, err := workspace.OpenContained(root, rel)
+	f, err := workspace.OpenContained(root, rel) //
 	if err != nil {
 		return false, err
 	}

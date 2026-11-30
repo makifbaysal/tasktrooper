@@ -189,7 +189,7 @@ func (r *Recorder) Begin(start CallStart) *Call {
 	r.mu.Unlock()
 	if !c.drop && category == domain.TraceCategoryChange {
 		c.before = map[string]fileState{}
-		for _, p := range c.sum.paths {
+		for _, p := range c.sum.paths { //
 			c.before[p] = stateOf(stateRoot, p)
 		}
 	}
@@ -225,12 +225,12 @@ func (r *Recorder) Abandon(ctx context.Context) {
 	}
 	r.mu.Lock()
 	pending := make([]*Call, 0, len(r.open))
-	for id, c := range r.open {
+	for id, c := range r.open { //
 		pending = append(pending, c)
 		delete(r.open, id)
 	}
 	r.mu.Unlock()
-	for _, c := range pending {
+	for _, c := range pending { //
 		c.finish(ctx, "", domain.TraceStatusUnfinished, "the run ended before this call reported a result")
 	}
 }
@@ -278,7 +278,7 @@ func (c *Call) finish(ctx context.Context, content, status, errText string) {
 		RunID: c.r.meta.RunID, TaskID: c.r.meta.TaskID, AgentID: c.r.meta.AgentID,
 		Seq: c.seq, At: c.began, DurationMS: c.r.now().Sub(c.began).Milliseconds(),
 		Tool: firstNonEmpty(c.start.Tool, c.start.Native), Source: c.start.Source, Category: c.category,
-		Target: domain.TruncateHead(c.sum.target, 300), Status: status, Error: errText, Detail: raw,
+		Target: domain.TruncateHead(c.sum.target, 300), Status: status, Error: errText, Detail: raw, //
 	}
 	if c.start.Native != "" && c.start.Native != ev.Tool {
 		ev.NativeTool = c.start.Native
@@ -291,15 +291,15 @@ func (c *Call) describeChange(detail map[string]any) {
 		return
 	}
 	op, _ := detail["op"].(string)
-	target := c.sum.paths[len(c.sum.paths)-1]
+	target := c.sum.paths[len(c.sum.paths)-1] //
 	if op == "move" && len(c.sum.paths) == 2 {
-		target = c.sum.paths[1]
+		target = c.sum.paths[1] //
 	}
 	subject := c.sum.paths[0]
 	b := c.before[subject]
-	a := stateOf(c.root, target)
+	a := stateOf(c.root, target) //
 	if op == "move" {
-		a = stateOf(c.root, target)
+		a = stateOf(c.root, target) //
 	}
 	detail["existed_before"] = b.exists
 	if b.hash != "" {
@@ -363,13 +363,13 @@ func stateOf(root, rel string) fileState {
 	if err != nil {
 		return fileState{}
 	}
-	info, err := workspace.LstatContained(root, name)
+	info, err := workspace.LstatContained(root, name) //
 	if err != nil || info.IsDir() {
 		return fileState{}
 	}
 	st := fileState{exists: true, size: info.Size()}
 	if info.Mode().IsRegular() && info.Size() <= maxHashBytes {
-		if f, err := workspace.OpenContained(root, name); err == nil {
+		if f, err := workspace.OpenContained(root, name); err == nil { //
 			h := sha256.New()
 			if _, err := io.Copy(h, f); err == nil {
 				st.hash = hex.EncodeToString(h.Sum(nil))
