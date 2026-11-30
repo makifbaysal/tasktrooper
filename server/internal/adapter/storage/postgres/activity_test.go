@@ -207,3 +207,94 @@ func (s *ActivityStoreSuite) TestListActiveRunsLeavesOutLongRunsWithNoSignOfLife
 		})
 	}
 }
+
+func (s *ActivityStoreSuite) heartbeatAgo(runID uuid.UUID, age time.Duration) {
+	s.Require().NoError(s.store.HeartbeatRun(s.ctx, runID))
+	_, err := s.pool.Exec(s.ctx, `UPDATE session_runs SET heartbeat_at = now() - $2::interval WHERE id = $1`, runID, age.String())
+	s.Require().NoError(err)
+}
+
+func (s *ActivityStoreSuite) TestFailStaleRunsNeverTouchesALiveRun() {
+	tests := []struct {
+		name  string
+		setup func(runID uuid.UUID)
+		live  bool
+		stale bool
+	}{
+		{"beat just now", func(id uuid.UUID) { s.heartbeatAgo(id, time.Second) }, false, false},
+		{"beat just now, started 3 days ago", func(id uuid.UUID) {
+			s.startedAgo(id, 72*time.Hour)
+			s.heartbeatAgo(id, time.Second)
+		}, false, false},
+		{"beat 4m ago", func(id uuid.UUID) { s.heartbeatAgo(id, 4*time.Minute) }, false, false},
+		{"beat 6m ago", func(id uuid.UUID) { s.heartbeatAgo(id, 6*time.Minute) }, false, true},
+		{"beat 6m ago, executed by the caller", func(id uuid.UUID) { s.heartbeatAgo(id, 6*time.Minute) }, true, false},
+		{"older server's run, started 23h ago", func(id uuid.UUID) { s.startedAgo(id, 23*time.Hour) }, false, false},
+		{"older server's run, started 25h ago, step an hour ago", func(id uuid.UUID) {
+			s.startedAgo(id, 25*time.Hour)
+			s.stepAgo(id, time.Hour)
+		}, false, false},
+		{"older server's run, started 25h ago, never stepped", func(id uuid.UUID) { s.startedAgo(id, 25*time.Hour) }, false, true},
+		{"board run still running, started 25h ago", func(id uuid.UUID) {
+			s.startedAgo(id, 25*time.Hour)
+			s.boardRunHeartbeatAgo(id, 25*time.Hour)
+		}, false, false},
+		{"finished run", func(id uuid.UUID) {
+			s.heartbeatAgo(id, time.Hour)
+			s.Require().NoError(s.store.CompleteRun(s.ctx, id, domain.SessionRunStatusCompleted))
+		}, false, false},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			s.SetupTest()
+			run := s.newRun()
+			tt.setup(run.ID)
+			before, _ := s.runStatus(run.ID)
+			var live []uuid.UUID
+			if tt.live {
+				live = []uuid.UUID{run.ID}
+			}
+			listed, err := s.store.ListRunsBySession(s.ctx, *run.SessionID, 10)
+			s.Require().NoError(err)
+			s.Require().Len(listed, 1)
+			s.Equal(tt.stale || tt.live, listed[0].Stale)
+			active, err := s.store.ListActiveRuns(s.ctx)
+			s.Require().NoError(err)
+			if listed[0].Stale {
+				s.Empty(active, "a dead run is not reported active")
+			}
+
+			other, err := s.store.FailStaleRuns(s.ctx, uuid.New(), live)
+			s.Require().NoError(err)
+			s.Zero(other, "another session's read settles nothing here")
+			n, err := s.store.FailStaleRuns(s.ctx, *run.SessionID, live)
+			s.Require().NoError(err)
+
+			after, completedAt := s.runStatus(run.ID)
+			if tt.stale {
+				s.Equal(1, n)
+				s.Equal(domain.SessionRunStatusFailed, after)
+				s.NotNil(completedAt)
+			} else {
+				s.Zero(n)
+				s.Equal(before, after)
+			}
+		})
+	}
+}
+
+func (s *ActivityStoreSuite) TestALateHeartbeatDoesNotReviveAFinishedRunAndAFrozenTurnStillSettlesItself() {
+	run := s.newRun()
+	s.heartbeatAgo(run.ID, time.Hour)
+	n, err := s.store.FailStaleRuns(s.ctx, *run.SessionID, nil)
+	s.Require().NoError(err)
+	s.Equal(1, n)
+
+	s.Require().NoError(s.store.HeartbeatRun(s.ctx, run.ID))
+	status, _ := s.runStatus(run.ID)
+	s.Equal(domain.SessionRunStatusFailed, status)
+
+	s.Require().NoError(s.store.CompleteRun(s.ctx, run.ID, domain.SessionRunStatusCompleted))
+	status, _ = s.runStatus(run.ID)
+	s.Equal(domain.SessionRunStatusCompleted, status)
+}

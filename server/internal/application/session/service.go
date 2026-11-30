@@ -30,6 +30,7 @@ type Service struct {
 	store          port.SessionStore
 	activityStore  port.ActivityStore
 	cancelPoll     time.Duration
+	heartbeatEvery time.Duration
 	agentLoop      *agent.Loop
 	orchestrator   *orchestrator.Service
 	settings       *appSettings.Service
@@ -724,6 +725,10 @@ func (s *Service) SendMessageStream(ctx context.Context, sessionID uuid.UUID, re
 func (s *Service) ListRuns(ctx context.Context, sessionID uuid.UUID, limit int) ([]domain.SessionRun, error) {
 	if s.activityStore == nil {
 		return nil, fmt.Errorf("activity tracking not enabled")
+	}
+	runs, err := s.activityStore.ListRunsBySession(ctx, sessionID, limit)
+	if err != nil || !s.settleStaleRuns(ctx, sessionID, runs) {
+		return runs, err
 	}
 	return s.activityStore.ListRunsBySession(ctx, sessionID, limit)
 }
