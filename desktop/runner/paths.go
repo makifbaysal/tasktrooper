@@ -82,7 +82,10 @@ func resolveInWorkspace(root, rel string) (string, error) {
 	full := filepath.Join(root, filepath.Clean(rel))
 	// Belt to the segment check's braces: if the join ever produced something
 	// outside root, no amount of reasoning about the segments would matter.
-	if full != root && !strings.HasPrefix(full, root+string(filepath.Separator)) {
+	if full == root {
+		return root, nil
+	}
+	if !strings.HasPrefix(full, root+string(filepath.Separator)) {
 		return "", fmt.Errorf("%q resolves outside the workspace folder", rel)
 	}
 	return full, nil
