@@ -363,7 +363,28 @@ describe("DataSourceForm — TaskTrooper Telemetry", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText(/uses the connection saved in Settings/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open telemetry settings" })).toHaveAttribute("href", "/settings/telemetry");
-    expect(screen.getByRole("button", { name: "Save and check" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save and check" })).toBeEnabled());
+  });
+
+  it("cannot be saved until the connection is known", async () => {
+    let answer: (status: { configured: boolean; reachable: boolean }) => void = () => {};
+    telemetryStatus.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderTelemetry();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: "Save and check" })).toBeDisabled();
+    answer({ configured: true, reachable: true });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save and check" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    telemetryStatus.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: "Save and check" })).toBeDisabled();
+  });
+
+  it("can be saved when the connection could not be checked", async () => {
+    telemetryStatus.mockRejectedValue(new Error("offline"));
+    renderTelemetry();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save and check" })).toBeEnabled());
   });
 
   it("cannot be saved while the connection is not configured", async () => {
@@ -379,7 +400,7 @@ describe("DataSourceForm — TaskTrooper Telemetry", () => {
     createDataSource.mockRejectedValueOnce(new ApiError("invalid data source: kind: duplicate", 400, "", { kind: "duplicate" }));
     renderTelemetry();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByText(/uses the connection saved in Settings/);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save and check" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Save and check" }));
     expect(await screen.findByText("TaskTrooper Telemetry is already a data source. There can be only one.")).toBeInTheDocument();
     expect(createDataSource).toHaveBeenCalledWith(expect.objectContaining({ kind: "tasktrooper_telemetry" }));
