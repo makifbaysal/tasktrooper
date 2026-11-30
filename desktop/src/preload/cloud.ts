@@ -11,6 +11,7 @@ import {
 } from "../ipc/channels.js";
 import type {
   DesktopAccountHost,
+  DesktopAgentDevicesHost,
   DesktopAnalyticsHost,
   DesktopHost,
   DesktopRemoteAccessHost,
@@ -27,6 +28,7 @@ import type {
 } from "../ipc/host.js";
 import type {
   AccountState,
+  AgentDevicesState,
   AnalyticsState,
   ChildId,
   Diagnostics,
@@ -198,6 +200,11 @@ const updates: DesktopUpdatesHost = {
   restart: () => call<void>(CLOUD_CHANNELS.updateRestart),
 };
 
+const agentDevices: DesktopAgentDevicesHost = {
+  get: () => call<AgentDevicesState>(CLOUD_CHANNELS.agentDevicesGet),
+  set: (on: boolean) => call<AgentDevicesState>(CLOUD_CHANNELS.agentDevicesSet, { on }),
+};
+
 const analytics: DesktopAnalyticsHost = {
   get: () => call<AnalyticsState>(CLOUD_CHANNELS.analyticsGet),
   set: (on: boolean) => call<AnalyticsState>(CLOUD_CHANNELS.analyticsSet, { on }),
@@ -270,13 +277,14 @@ const mode = syncString(CLOUD_CHANNELS.accountMode) === "account" ? "account" : 
 const host: DesktopHost = {
   ...(apiBase !== undefined ? { apiBase } : {}),
   ...(apiToken !== undefined ? { apiToken } : {}),
-  bridgeVersion: 12,
+  bridgeVersion: 13,
   mode,
   info: () => call<{ app: string; version: string; platform: string }>(CLOUD_CHANNELS.hostInfo),
   account,
   runner,
   updates,
   analytics,
+  agentDevices,
   toolchain,
   remoteAccess,
   voice,
@@ -290,6 +298,7 @@ contextBridge.exposeInMainWorld(
     runner: Object.freeze(runner),
     updates: Object.freeze(updates),
     analytics: Object.freeze(analytics),
+    agentDevices: Object.freeze(agentDevices),
     toolchain: Object.freeze(toolchain),
     remoteAccess: Object.freeze(remoteAccess),
     voice: Object.freeze(voice),

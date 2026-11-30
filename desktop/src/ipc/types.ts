@@ -123,6 +123,8 @@ export interface SupervisorSnapshot {
   blocker?: Blocker;
   /** Account mode only — the runner's tunnel to the control plane. */
   tunnel?: TunnelStatus;
+  /** Account mode only: how many simulators and emulators agents have open now. */
+  devicesInUse?: number;
 }
 
 /**
@@ -228,6 +230,8 @@ export interface UserSettings {
   accountOrigin?: string;
   /** The anonymous usage count. Absent means the build's default. */
   analytics?: boolean;
+  /** The person's yes to agents using this computer's simulators and emulators (account mode). Absent means no. */
+  agentDevices?: boolean;
 }
 
 /**
@@ -239,6 +243,12 @@ export interface AnalyticsState {
   available: boolean;
   enabled: boolean;
   forcedOff: boolean;
+}
+
+/** Whether agents may use this computer's simulators and emulators, and how many they have open. */
+export interface AgentDevicesState {
+  allowed: boolean;
+  inUse: number;
 }
 
 /**

@@ -75,6 +75,21 @@ type Claim struct {
 	// Moved: the card is where this run itself moved it, so the run is only to
 	// be brought to its end.
 	Moved bool `json:"moved,omitempty"`
+	// Mobile is nil for a run with no device tools, and from an older server.
+	Mobile *Mobile `json:"mobile,omitempty"`
+}
+
+// Mobile is the device tools the run may use on the member's computer, and the
+// apps they may open.
+type Mobile struct {
+	Tools []string    `json:"tools"`
+	Apps  []MobileApp `json:"apps,omitempty"`
+}
+
+type MobileApp struct {
+	Env     string `json:"env"`
+	Package string `json:"package"`
+	URL     string `json:"url,omitempty"`
 }
 
 // Have names the reads the computer holds by their hash; the answer carries

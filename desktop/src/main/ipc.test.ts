@@ -46,6 +46,7 @@ function wire(mode: "local" | "account" = "account", consent: boolean | Promise<
   const calls: string[] = [];
   let accepted = false;
   const paired = true;
+  let devicesAllowed = false;
   const state = (): ProviderKeysState => ({
     providers: [{ id: "anthropic", type: "anthropic", hasKey: true }],
     runnerRestarting: false,
@@ -74,6 +75,9 @@ function wire(mode: "local" | "account" = "account", consent: boolean | Promise<
       accountReflectionWithdraw: () => void (calls.push("reflection-withdraw"), (accepted = false)),
       confirmReflection: () => (calls.push("reflection-confirm"), Promise.resolve(consent)),
       accountMode: () => mode,
+      agentDevices: () => ({ allowed: devicesAllowed, inUse: 0 }),
+      setAgentDevices: (on: boolean) => (calls.push(`devices-set ${on}`), { allowed: (devicesAllowed = on), inUse: 0 }),
+      confirmAgentDevices: () => (calls.push("devices-confirm"), Promise.resolve(consent)),
       analyticsState: () => (calls.push("analytics-get"), { available: true, enabled: true, forcedOff: false }),
       setAnalytics: (on: boolean) => (calls.push(`analytics-set ${on}`), { available: true, enabled: on, forcedOff: false }),
       trackAnalytics: (name: string, params: Record<string, string | number>) =>
@@ -166,6 +170,28 @@ describe("shell:keys:*", () => {
     expect(refusal).toMatch(/invalid request: keys.set.api_key/);
     expect(refusal).not.toContain(SECRET);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("cloud:agent-devices:*", () => {
+  it("takes a yes only from the native dialog, and a no from the page", async () => {
+    const page = from(accountView, `${ACCOUNT}/settings`);
+    const declined = wire("account", false);
+    await expect(declined.invoke(CLOUD_CHANNELS.agentDevicesSet, page, { on: true })).rejects.toThrow(/declined/);
+    expect(declined.calls).toEqual(["devices-confirm"]);
+    const { calls, invoke } = wire("account", true);
+    await expect(invoke(CLOUD_CHANNELS.agentDevicesSet, page, { on: true })).resolves.toMatchObject({ allowed: true });
+    await expect(invoke(CLOUD_CHANNELS.agentDevicesSet, page, { on: false })).resolves.toMatchObject({ allowed: false });
+    expect(calls).toEqual(["devices-confirm", "devices-set true", "devices-set false"]);
+  });
+
+  it("is account mode's, the page's and a boolean's", async () => {
+    const local = wire("local");
+    await expect(local.invoke(CLOUD_CHANNELS.agentDevicesSet, from(accountView, ACCOUNT), { on: true })).rejects.toThrow();
+    const { calls, invoke } = wire("account");
+    await expect(invoke(CLOUD_CHANNELS.agentDevicesSet, from(chrome, "file:///x.html"), { on: true })).rejects.toThrow(/refused/);
+    await expect(invoke(CLOUD_CHANNELS.agentDevicesSet, from(accountView, ACCOUNT), { on: 1 })).rejects.toThrow(/invalid request/);
+    expect([...local.calls, ...calls]).toEqual([]);
   });
 });
 

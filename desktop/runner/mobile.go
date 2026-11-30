@@ -181,6 +181,10 @@ type appiumCapability struct {
 	// state rather than a fault.
 	OnDemand bool   `json:"on_demand,omitempty"`
 	BaseURL  string `json:"base_url,omitempty"`
+	// LocalDrive: this runner serves the executor beside it mobile.drive. It
+	// does not while the person has not allowed it, which DevicesOff says.
+	DevicesOff bool `json:"devices_off,omitempty"`
+	LocalDrive bool `json:"local_drive,omitempty"`
 	// DrivePath is where to point an Appium client, relative to this runner's
 	// own base. Reported rather than assumed so the caller never has to hold a
 	// copy of this program's routing table.
@@ -286,7 +290,7 @@ func mobileDevices(c *call) (any, *rpcError) {
 // read as down, a task parked on a free device would wait for a hub that only
 // its own run starts.
 func appiumStatus(c *call) appiumCapability {
-	status := appiumCapability{DrivePath: appiumPrefix}
+	status := appiumCapability{DrivePath: appiumPrefix, LocalDrive: c.state.devicesAllowed(), DevicesOff: !c.state.devicesAllowed()}
 	if c.cfg.appiumBaseURL == "" {
 		status.Detail = "this machine has no Appium; a session cannot be driven against a device here until it is installed"
 		return status

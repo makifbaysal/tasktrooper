@@ -1,3 +1,4 @@
+| `mobile.drive` (local channel only) | `method`, a listed `path` under `/session` or `/sessions`, optional `body` | whatever the hub answers; `not_ready` until the person allowed it (`allow_devices`, control line `devices`), but for ending a session |
 ## runner
 
 The program the desktop app runs on a member's computer in **account mode**
@@ -99,6 +100,10 @@ appium_hub.go    the Appium hub this runner starts on demand (appium_bin) and
 appium_hub_unix.go  that record's primitives: ps's start time and command
                  line, and stopping a hub that is not this process's child
                  (appium_hub_windows.go: none — the job object ends the hub)
+mobile_drive.go  mobile.drive — one Appium call of a board run this computer
+                 carries out; local channel only, own simulators/emulators only,
+                 the person's leave, path and field lists, "devices in use by
+                 agents" for the desktop app (runner-log.ts)
 mobile_release.go  mobile.release — a store build, streamed; the signing
                  material's own on-disk lifecycle and its redactor, which
                  redact.go generalises for the other three streamed methods

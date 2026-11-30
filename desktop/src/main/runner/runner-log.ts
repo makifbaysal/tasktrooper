@@ -12,6 +12,7 @@ import type { TunnelStatus } from "../../ipc/types.js";
  *   log.Warn().Err(…).Dur("uptime", …).Dur("retry_in", …)
  *       .Msg("tunnel session ended, reconnecting")
  *   log.Info().Msg("shut down cleanly")
+ *   log.Info().Int("count", …).Msg("devices in use by agents")  (mobile_drive.go)
  *
  * If those strings change, this file changes with them — matched by full
  * string rather than a loose substring, because a wrong match shows the user
@@ -25,6 +26,7 @@ interface RunnerLogRecord {
   retry_in?: unknown;
   uptime?: unknown;
   error?: unknown;
+  count?: unknown;
 }
 
 export interface ParsedRunnerLine {
@@ -33,6 +35,8 @@ export interface ParsedRunnerLine {
   level?: string;
   /** Set when this line moves the tunnel state machine. */
   tunnel?: TunnelStatus;
+  /** How many simulators and emulators agents have open now. */
+  devicesInUse?: number;
 }
 
 export function parseRunnerLine(raw: string): ParsedRunnerLine {
@@ -87,6 +91,13 @@ export function parseRunnerLine(raw: string): ParsedRunnerLine {
 
     case "shut down cleanly":
       return { text, ...(level ? { level } : {}), tunnel: { state: "detached", changedAt: now, detail: "shut down" } };
+
+    case "devices in use by agents":
+      return {
+        text,
+        ...(level ? { level } : {}),
+        ...(typeof record.count === "number" ? { devicesInUse: record.count } : {}),
+      };
 
     default:
       return { text, ...(level ? { level } : {}) };

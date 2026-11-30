@@ -155,6 +155,10 @@ type LocalWrite struct {
 	Informational bool                         `json:"informational,omitempty"`
 	Resource      string                       `json:"resource,omitempty"`
 	Clarification *domain.ClarificationRequest `json:"clarification,omitempty"`
+	// An image the run's own tool took, for the task.
+	Filename    string `json:"filename,omitempty"`
+	ContentType string `json:"content_type,omitempty"`
+	Data        []byte `json:"data,omitempty"`
 }
 
 const (
@@ -165,14 +169,16 @@ const (
 	LocalWritePark    = "park"
 	LocalWritePR      = "ensure_pr"
 	LocalWriteSync    = "sync"
+	LocalWriteAttach  = "attach"
 )
 
 // LocalWriteResult is the write's answer.
 type LocalWriteResult struct {
-	Column  domain.TaskColumn  `json:"column,omitempty"`
-	URL     string             `json:"url,omitempty"`
-	Task    *domain.BoardTask  `json:"task,omitempty"`
-	Comment domain.TaskComment `json:"comment"`
+	Column     domain.TaskColumn      `json:"column,omitempty"`
+	URL        string                 `json:"url,omitempty"`
+	Task       *domain.BoardTask      `json:"task,omitempty"`
+	Comment    domain.TaskComment     `json:"comment"`
+	Attachment *domain.AttachmentMeta `json:"attachment,omitempty"`
 }
 
 // ErrLocalWriteRefused is a write the run may not make.

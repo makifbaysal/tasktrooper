@@ -256,6 +256,18 @@ manager only runs the tunnel and tells the page its address.
   `127.0.0.1:4040` by default) as the fallback. A quick Cloudflare URL changes
   on every start; a named tunnel's is `https://<hostname>`.
 
+## Agents and this computer's simulators
+
+Account mode only (`agentDevices` in `settings.json`, bridge 13,
+`cloud:agent-devices:*`). Off by default. The page may turn it off; turning it on
+is confirmed in `main/runner/devices-consent.ts`'s native dialog (Return and Escape
+decline). The runner gets it as `allow_devices` and as the control line `devices`,
+and is what enforces it. Signing out turns it off. `devicesInUse` comes from the
+runner's log (`runner-log.ts`) and is shown in the tray and on the settings card.
+It is the person's choice of what TaskTrooper does, not a boundary: an agent that
+may edit this user's files can edit settings.json too (the next runner start reads
+it). Local mode has no such switch and behaves as before.
+
 ## Usage statistics
 
 The main process sends GA4 Measurement Protocol events so the owner can count

@@ -120,7 +120,7 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 		client.SetRunLedger(boardruns.Ledger{})
 		board, err = boardruns.New(boardruns.Config{
 			DataDir: cfg.DataDir, CloudURL: cfg.CloudURL, Runner: client, Settings: *appCfg, LLM: llmClient,
-			GitHubAPI: opts.GitHubAPI,
+			GitHubAPI: opts.GitHubAPI, Loopback: loopback,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("board runs: %w", err)

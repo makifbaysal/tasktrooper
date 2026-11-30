@@ -58,6 +58,21 @@ describe("SettingsStore notifications", () => {
   });
 });
 
+describe("SettingsStore agentDevices", () => {
+  it("is off unless the person said yes, and keeps the answer", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "tt-settings-"));
+    try {
+      expect(new SettingsStore(dir).get().agentDevices).toBeUndefined();
+      new SettingsStore(dir).set({ agentDevices: true });
+      expect(new SettingsStore(dir).get().agentDevices).toBe(true);
+      writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ settings: { agentDevices: "yes" } }));
+      expect(new SettingsStore(dir).get().agentDevices).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("SettingsStore analytics", () => {
   it("is unset until chosen, then survives a relaunch, and a hand-edited non-boolean is ignored", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "tasktrooper-settings-"));

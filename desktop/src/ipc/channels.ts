@@ -286,6 +286,14 @@ export const CLOUD_CHANNELS = {
   analyticsIdentify: "cloud:analytics:identify",
 
   /**
+   * Whether agents may use this computer's simulators and emulators. Account
+   * mode only. The decision is kept here and enforced by the runner; a yes is
+   * the person's, in a native dialog (see `main/ipc.ts`).
+   */
+  agentDevicesGet: "cloud:agent-devices:get",
+  agentDevicesSet: "cloud:agent-devices:set",
+
+  /**
    * Toolchain setup: detecting and installing the developer tools agents use
    * on this computer. Answered in both modes — onboarding, the header chip and
    * Settings run in each. The page names tools by id and nothing else; an

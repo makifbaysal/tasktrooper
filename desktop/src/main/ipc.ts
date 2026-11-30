@@ -21,6 +21,7 @@ import type {
 import type {
   AccountMode,
   AccountState,
+  AgentDevicesState,
   AnalyticsState,
   AppInfo,
   CloudStatus,
@@ -47,6 +48,7 @@ import type {
 import type { McpServerConsent } from "./keys/keys.js";
 import {
   ValidationError,
+  validateAgentDevicesSet,
   validateAnalyticsIdentify,
   validateAnalyticsSet,
   validateAnalyticsTrack,
@@ -152,6 +154,11 @@ export interface IpcServices {
   voiceListenCancel(id: string): void;
   voiceSpeak(lang: VoiceLanguage, text: string, speed: number, voice: VoiceChoice): Promise<{ id: string }>;
   voiceSpeakCancel(id: string): void;
+
+  agentDevices(): AgentDevicesState;
+  setAgentDevices(on: boolean): AgentDevicesState;
+  /** The native "Let agents use …?" dialog; true when the person agreed. */
+  confirmAgentDevices(): Promise<boolean>;
 
   analyticsState(): AnalyticsState;
   setAnalytics(on: boolean): AnalyticsState;
@@ -518,6 +525,27 @@ export function registerIpc(services: IpcServices, guard: SenderGuard): void {
   });
   cloud(CLOUD_CHANNELS.voiceSpeakCancel, (payload) => {
     services.voiceSpeakCancel(validateVoiceId(payload).id);
+  });
+
+  let confirmingDevices = false;
+  cloud(CLOUD_CHANNELS.agentDevicesGet, () => {
+    accountOnly();
+    return services.agentDevices();
+  });
+  cloud(CLOUD_CHANNELS.agentDevicesSet, async (payload) => {
+    const { on } = validateAgentDevicesSet(payload);
+    accountOnly();
+    if (on && !services.agentDevices().allowed) {
+      if (confirmingDevices) throw new Error("busy");
+      confirmingDevices = true;
+      try {
+        if (!(await services.confirmAgentDevices())) throw new Error("declined");
+        accountOnly(); // signed out while it was open
+      } finally {
+        confirmingDevices = false;
+      }
+    }
+    return services.setAgentDevices(on);
   });
 
   // Both modes: Settings → General is the one place this switch lives — the

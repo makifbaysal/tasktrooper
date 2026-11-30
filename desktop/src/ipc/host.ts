@@ -26,6 +26,7 @@
 import type {
   AccountMode,
   AccountState,
+  AgentDevicesState,
   AnalyticsState,
   Blocker,
   ChildId,
@@ -287,6 +288,12 @@ export interface DesktopAnalyticsHost {
   identify(userId: string | null): Promise<void>;
 }
 
+/** Account mode only; `set(true)` asks the person in a native dialog and rejects with "declined". */
+export interface DesktopAgentDevicesHost {
+  get(): Promise<AgentDevicesState>;
+  set(on: boolean): Promise<AgentDevicesState>;
+}
+
 /**
  * Toolchain setup: what this computer has of the developer tools agents use,
  * and installing the missing ones in the background.
@@ -444,14 +451,16 @@ export interface DesktopHost {
    * 10: `runner.wake()` — the page relays the cloud's wake signal.
    * 11: `runner.wakeListening()` — the page reports it is listening for that signal.
    * 12: `account.reflection` — the person's yes to reflection on this computer.
+   * 13: `agentDevices` — agents and this computer's simulators and emulators (account mode only).
    */
-  bridgeVersion: 12;
+  bridgeVersion: 13;
   /** Which world this page is in, read synchronously before the first render. */
   mode: AccountMode;
   account: DesktopAccountHost;
   runner: DesktopRunnerHost;
   updates: DesktopUpdatesHost;
   analytics: DesktopAnalyticsHost;
+  agentDevices: DesktopAgentDevicesHost;
   toolchain: DesktopToolchainHost;
   remoteAccess: DesktopRemoteAccessHost;
   voice: DesktopVoiceHost;
