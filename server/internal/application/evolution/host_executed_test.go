@@ -88,6 +88,9 @@ func TestReflectionWebResearchRunsOnTheHostExecutor(t *testing.T) {
 	if req.WorkDir == "" {
 		t.Fatal("a CLI session still needs somewhere to run, even with no repository")
 	}
+	if req.Files != domain.FilesWorkspace {
+		t.Fatalf("a reflection may read %q, want its own directory only", req.Files)
+	}
 	if len(llm.requests) != 0 {
 		t.Fatalf("the web-research branch must not also call the HTTP client (%d calls)", len(llm.requests))
 	}
@@ -135,5 +138,19 @@ func TestPromotionModelUsesTheTenantDefault(t *testing.T) {
 	model, provider = s.promotionModel()
 	if model != "strict" || provider != domain.LLMProviderType("openai") {
 		t.Fatalf("the judge override must still win: %q/%q", model, provider)
+	}
+}
+
+func TestAQuestionToACLIMayReadNothing(t *testing.T) {
+	cli := &reflectCLI{answer: "ok"}
+	router := agent.NewRouter(refusingLoop{t: t})
+	router.SetTaskExecutor(cli)
+	svc := &Service{agentLoop: router}
+
+	if _, err := svc.ask(context.Background(), askRequest{Provider: domain.LLMProviderClaudeCode}); err != nil {
+		t.Fatal(err)
+	}
+	if _, req := cli.snapshot(); req.Files != domain.FilesNone {
+		t.Fatalf("the session may read %q, want nothing", req.Files)
 	}
 }

@@ -58,6 +58,7 @@ var familySpec = core.FamilySpec{
 	Parse:                  parseStream,
 	WatchStderr:            watchStderr,
 	AllowCleanExitAsResult: true,
+	LimitedPromptOnStdin:   true,
 	TraceStep:              "opencode_session",
 	SinceOwnTool:           recordedElsewhere,
 	LedgerTool:             ledgerToolName,
@@ -181,10 +182,11 @@ func (e *Executor) ExecuteChat(ctx context.Context, req domain.ChatExecution, ou
 // positional run argument, and --auto is unconditional — without it a
 // print-mode run only proposes edits with nobody at the terminal to approve.
 func buildArgs(inv core.Invocation) []string {
-	args := []string{
-		"run", inv.Prompt,
-		"--format", "json",
-		"--auto",
+	args := []string{"run"}
+	if inv.Files.Limited() {
+		args = append(args, "--format", "json", "--agent", limitedAgent)
+	} else {
+		args = append(args, inv.Prompt, "--format", "json", "--auto")
 	}
 	if model := strings.TrimSpace(inv.Model); model != "" {
 		args = append(args, "--model", model)
@@ -200,19 +202,19 @@ type launcher struct {
 // applyMCP hands the run's MCP server to opencode as an inline config env var,
 // so nothing is ever written into the workspace. On 2.x that env var only
 // reaches a server started with it, so the run gets a private one.
-func (l *launcher) applyMCP(ctx context.Context, workDir string, cfg core.MCPConfig) (core.Launch, error) {
+func (l *launcher) applyMCP(ctx context.Context, workDir string, cfg core.MCPConfig, files domain.FileAccess) (core.Launch, error) {
 	if l.gen.serverBased(ctx) {
-		return l.applyPrivateServer(ctx, workDir, cfg)
+		return l.applyPrivateServer(ctx, workDir, cfg, files)
 	}
-	configContent, err := mcpConfigContentEnv(cfg)
+	configContent, err := mcpConfigContentEnv(cfg, files)
 	if err != nil || configContent == "" {
 		return core.Launch{}, err
 	}
 	return core.Launch{Env: []string{"OPENCODE_CONFIG_CONTENT=" + configContent}}, nil
 }
 
-func (l *launcher) applyPrivateServer(ctx context.Context, workDir string, cfg core.MCPConfig) (core.Launch, error) {
-	configContent, err := mcpServersConfigContent(cfg)
+func (l *launcher) applyPrivateServer(ctx context.Context, workDir string, cfg core.MCPConfig, files domain.FileAccess) (core.Launch, error) {
+	configContent, err := mcpServersConfigContent(cfg, files)
 	if err != nil {
 		return core.Launch{}, err
 	}

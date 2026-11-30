@@ -183,6 +183,29 @@ func TestRouterGivesAScratchWorkspaceWhenAskedTo(t *testing.T) {
 	require.True(t, os.IsNotExist(statErr), "the scratch workspace must be removed afterwards")
 }
 
+func TestALimitedRunGetsNothingOfTheRunItWasStartedFrom(t *testing.T) {
+	for files, keepsDir := range map[domain.FileAccess]bool{domain.FilesNone: false, domain.FilesWorkspace: true} {
+		ex := &cliExecutor{supports: domain.LLMProviderClaudeCode}
+		router, _, _ := newRouter(t, ex)
+		session := &agent.CLISession{}
+		session.Set("sess-main")
+		dir := t.TempDir()
+		ctx := registry.ContextWithWorkspaceDir(agent.ContextWithCLISession(context.Background(), session), dir)
+		ctx = registry.ContextWithSessionEnv(ctx, map[string]string{"GOTOOLCHAIN": "go1.2.3"})
+
+		_, err := router.Run(ctx, []domain.Message{{Role: domain.RoleAssistant, Content: "a"}, {Role: domain.RoleUser, Content: "b"}},
+			"", domain.LLMProviderClaudeCode, domain.ToolPolicy{}, agent.WithFileAccess(files))
+		require.NoError(t, err)
+
+		_, req := ex.snapshot()
+		require.Equal(t, files, req.Files)
+		require.Empty(t, req.Env)
+		require.Empty(t, req.ResumeSessionID)
+		require.Equal(t, keepsDir, req.WorkDir == dir)
+		require.Equal(t, "sess-main", session.ID())
+	}
+}
+
 func TestRouterPassesExecutorErrorsThrough(t *testing.T) {
 	sentinel := errors.New("claude code did not finish in time")
 	ex := &cliExecutor{supports: domain.LLMProviderClaudeCode, err: sentinel}

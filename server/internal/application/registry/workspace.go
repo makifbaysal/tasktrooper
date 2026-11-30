@@ -88,6 +88,13 @@ func TaskEnvFromContext(ctx context.Context) []string {
 	return nil
 }
 
+// ContextForLimitedRun drops the calling run's own environment for a session
+// that gets none of it, and hides the person's GitHub login from it.
+func ContextForLimitedRun(ctx context.Context) context.Context {
+	ctx = context.WithValue(ctx, taskEnvKey, []string(nil))
+	return ContextWithSessionEnv(ctx, map[string]string{childenv.NoGitHubLoginVar: "1"})
+}
+
 // ContextWithSessionEnv carries the session environment the run was resolved
 // with (the repository's own version pins), so a follow-up turn built from the
 // same context — a criteria or verdict sweep — hands the executor the same

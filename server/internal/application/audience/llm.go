@@ -47,7 +47,7 @@ func (s *Service) ask(ctx context.Context, a domain.Agent, req askRequest) (stri
 		resp, err := s.d.Runner.Run(callCtx, req.Messages, a.Model, a.ProviderType, noToolsPolicy,
 			agent.WithSessionLimits(maxTurns, a.Effort),
 			agent.WithCLILabel(req.Label, req.Title),
-			agent.WithScratchWorkspace())
+			agent.WithFileAccess(domain.FilesNone))
 		if err != nil {
 			return "", callError(ctx, callCtx, err)
 		}

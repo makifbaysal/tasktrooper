@@ -134,8 +134,14 @@ func (e *Executor) Execute(ctx context.Context, req domain.TaskExecution) (domai
 func buildArgs(inv core.Invocation) []string {
 	args := []string{
 		"-p", inv.Prompt,
-		"--force",
 		"--output-format", "stream-json",
+	}
+	if inv.Files.Limited() {
+		// Read-only and unapproved: --trust only answers the workspace
+		// question, which nobody is there to answer.
+		args = append(args, "--mode", "ask", "--sandbox", "enabled", "--trust")
+	} else {
+		args = append(args, "--force")
 	}
 	if model := strings.TrimSpace(inv.Model); model != "" {
 		args = append(args, "--model", model)
@@ -145,7 +151,7 @@ func buildArgs(inv core.Invocation) []string {
 
 // applyMCP merges the run's MCP server into the developer's .cursor/mcp.json
 // for the run only.
-func applyMCP(ctx context.Context, workDir string, cfg core.MCPConfig) (core.Launch, error) {
+func applyMCP(ctx context.Context, workDir string, cfg core.MCPConfig, _ domain.FileAccess) (core.Launch, error) {
 	cleanup, err := writeMCPConfigFile(workDir, cfg)
 	return core.Launch{Cleanup: cleanup}, err
 }

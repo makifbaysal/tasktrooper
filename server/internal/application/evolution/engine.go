@@ -32,7 +32,7 @@ func (s *Service) ask(ctx context.Context, req askRequest) (string, error) {
 		resp, err := s.agentLoop.Run(ctx, req.Messages, req.Model, req.Provider, noToolsPolicy,
 			agent.WithSessionLimits(maxTurns, ""),
 			agent.WithCLILabel(req.Label, req.Title),
-			agent.WithScratchWorkspace())
+			agent.WithFileAccess(domain.FilesNone))
 		if err != nil {
 			return "", err
 		}

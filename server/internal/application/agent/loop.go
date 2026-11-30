@@ -91,6 +91,7 @@ type runOptions struct {
 	cliTitle         string
 	scratchWorkspace bool
 	scratchFiles     map[string]string
+	files            domain.FileAccess
 	stableHead       int
 }
 
@@ -108,6 +109,12 @@ func WithCLILabel(label, title string) RunOption {
 
 func WithScratchWorkspace() RunOption {
 	return func(o *runOptions) { o.scratchWorkspace = true }
+}
+
+// WithFileAccess limits what a host-executed session may read. A limited run
+// never continues another run's CLI session and never gets its environment.
+func WithFileAccess(files domain.FileAccess) RunOption {
+	return func(o *runOptions) { o.scratchWorkspace, o.files = true, files }
 }
 
 // WithScratchFiles seeds the scratch directory the router creates for a host-executed run, keyed by slash-separated relative path. They land only in that directory: a run with a workspace of its own, a run on the HTTP loop, or one an edition executes off this disk never sees them, so they can only ever be a convenience copy of something the prompt already carries.

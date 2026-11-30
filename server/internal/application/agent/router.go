@@ -91,6 +91,10 @@ func (r *Router) execute(
 	cfg := applyRunOptions(opts)
 
 	workDir := registry.EffectiveWorkspaceDir(ctx)
+	if cfg.files == domain.FilesNone {
+		// Its caller's repository is not its to see, not even its settings.
+		workDir = ""
+	}
 	if workDir == "" {
 		if !cfg.scratchWorkspace {
 			return domain.AgentResponse{}, fmt.Errorf(
@@ -126,6 +130,7 @@ func (r *Router) execute(
 		MaxTurns:  cfg.maxTurns,
 		Effort:    cfg.effort,
 		Policy:    policy,
+		Files:     cfg.files,
 		WorkDir:   workDir,
 		Env:       registry.SessionEnvFromContext(ctx),
 		TaskKey:   cfg.cliLabel,
@@ -134,6 +139,10 @@ func (r *Router) execute(
 
 	// Resume the CLI session with the trailing instruction rather than replaying the whole flattened history.
 	session := CLISessionFromContext(ctx)
+	if cfg.files.Limited() {
+		req.Env = nil
+		session = nil
+	}
 	if id := session.ID(); id != "" {
 		if tail := resumeTail(messages); tail != "" {
 			req.ResumeSessionID = id
