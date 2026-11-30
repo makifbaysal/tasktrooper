@@ -24,6 +24,7 @@ import type {
 } from "../ipc/host.js";
 import type {
   AccountState,
+  AgentDevicesState,
   AnalyticsState,
   AppInfo,
   CloudStatus,
@@ -55,6 +56,7 @@ import { confirmReflection } from "./reflection-dialog.js";
 import { confirmMcpServer } from "./keys/consent.js";
 import { KeyService } from "./keys/keys.js";
 import { KeysWindow } from "./keys/window.js";
+import { confirmAgentDevices } from "./runner/devices-consent.js";
 import { launchedHidden, setLaunchAtLogin } from "./login-item.js";
 import { quitSequence } from "./quit.js";
 import { isOwnPage, isTrustedFrame } from "./sender-guard.js";
@@ -252,6 +254,7 @@ const modeController = new ModeController({
   startLocal: () => startLocal(),
   stopAccount: async () => {
     await runnerSupervisor.unpair();
+    setAgentDevices(false); // the next account asks for itself
   },
   pauseAccount: async () => {
     await runnerSupervisor.disconnect();
@@ -512,6 +515,17 @@ function activeSnapshot(): SupervisorSnapshot {
   return accountMode() ? runnerSupervisor.snapshot() : supervisor.snapshot();
 }
 
+function agentDevicesState(): AgentDevicesState {
+  return { allowed: settingsStore.get().agentDevices === true, inUse: runnerSupervisor.snapshot().devicesInUse ?? 0 };
+}
+
+/** The person's decision: kept on this computer, and told to a running runner, which enforces it. */
+function setAgentDevices(on: boolean): AgentDevicesState {
+  runnerSupervisor.configure(settingsStore.set({ agentDevices: on }), settingsStore.overrides());
+  runnerSupervisor.allowDevices(on);
+  return agentDevicesState();
+}
+
 function hostSnapshot(snapshot: SupervisorSnapshot = activeSnapshot()): HostRunnerSnapshot {
   const phase = ((): HostRunnerSnapshot["phase"] => {
     switch (snapshot.state) {
@@ -701,6 +715,10 @@ const services: IpcServices = {
   voiceListenCancel: (id) => voice.listenCancel(id),
   voiceSpeak: (lang, text, speed, choice) => voice.speak(lang, text, speed, choice),
   voiceSpeakCancel: (id) => voice.speakCancel(id),
+  agentDevices: agentDevicesState,
+  setAgentDevices,
+  confirmAgentDevices: () => confirmAgentDevices(shellWindow.window),
+
   analyticsState: () => analytics.state(),
   setAnalytics: (on: boolean): AnalyticsState => analytics.set(on),
   trackAnalytics: (name: string, params: Record<string, string | number>) => analytics.track(name, params),

@@ -196,7 +196,7 @@ func TestEnsureStartsTheHubOnTheConfiguredLoopbackAddress(t *testing.T) {
 		t.Fatalf("spawns = %v, want exactly one", spawns)
 	}
 	port := strings.TrimPrefix(f.base, "http://127.0.0.1:")
-	if !strings.HasSuffix(spawns[0], "--address 127.0.0.1 --port "+port+" --log-no-colors") {
+	if !strings.HasSuffix(spawns[0], "--address 127.0.0.1 --port "+port+" --allow-insecure *:session_discovery --log-no-colors") {
 		t.Fatalf("argv = %q, want the hub bound to loopback on the configured port", spawns[0])
 	}
 
@@ -388,9 +388,9 @@ func TestAppiumHubArgs(t *testing.T) {
 		base string
 		want string
 	}{
-		{"http://127.0.0.1:4723", "--address 127.0.0.1 --port 4723 --log-no-colors"},
-		{"http://localhost:4724/wd/hub/", "--address localhost --port 4724 --base-path /wd/hub --log-no-colors"},
-		{"http://[::1]:4725", "--address ::1 --port 4725 --log-no-colors"},
+		{"http://127.0.0.1:4723", "--address 127.0.0.1 --port 4723 --allow-insecure *:session_discovery --log-no-colors"},
+		{"http://localhost:4724/wd/hub/", "--address localhost --port 4724 --base-path /wd/hub --allow-insecure *:session_discovery --log-no-colors"},
+		{"http://[::1]:4725", "--address ::1 --port 4725 --allow-insecure *:session_discovery --log-no-colors"},
 	}
 	for _, tc := range cases {
 		args, err := appiumHubArgs(tc.base)

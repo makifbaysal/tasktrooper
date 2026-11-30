@@ -208,6 +208,9 @@ export function runnerConfig(inputs: RunnerConfigInputs): string {
     ...(embeddings !== "" ? { embedding_model: EMBEDDING_MODEL } : {}),
     ...(runnerData !== "" ? { runner_data_dir: runnerData } : {}),
 
+    // Sent only as a yes; without it the runner refuses.
+    ...(settings.agentDevices === true ? { allow_devices: true } : {}),
+
     reconnect_max_backoff: "30s",
   })}\n`;
 }
@@ -223,6 +226,11 @@ export function runnerConfig(inputs: RunnerConfigInputs): string {
  */
 export function preflightMessage(report: PreflightReport): string {
   return `${JSON.stringify({ type: "preflight", report })}\n`;
+}
+
+/** Whether agents may use this computer's simulators and emulators from now on. */
+export function devicesMessage(allowed: boolean): string {
+  return `${JSON.stringify({ type: "devices", allowed })}\n`;
 }
 
 /** Calls wait in the cloud for this computer. */

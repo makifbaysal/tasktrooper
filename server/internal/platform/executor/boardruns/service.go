@@ -8,6 +8,7 @@ package boardruns
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,8 @@ type Config struct {
 	Runner   *runner.Client
 	Settings domain.Config
 	LLM      port.LLMClient
+	// Loopback reaches the runner on this computer; nil is no device tools.
+	Loopback http.RoundTripper
 	// GitHubAPI replaces api.github.com in tests.
 	GitHubAPI string
 	// Executor replaces the CLIs in tests.
@@ -45,10 +48,11 @@ type Config struct {
 }
 
 type Service struct {
-	cfg    Config
-	cloud  *cloud
-	held   *heldRuns
-	copies *copies
+	cfg     Config
+	cloud   *cloud
+	held    *heldRuns
+	copies  *copies
+	devices *devices
 
 	life   context.Context
 	end    context.CancelFunc
@@ -90,13 +94,14 @@ func New(cfg Config) (*Service, error) {
 	}
 	life, end := context.WithCancel(context.Background())
 	return &Service{
-		cfg: cfg, cloud: newCloud(cfg.CloudURL), held: held, copies: kept, life: life, end: end,
+		cfg: cfg, cloud: newCloud(cfg.CloudURL), held: held, copies: kept, devices: newDevices(cfg.Loopback, cfg.DataDir), life: life, end: end,
 		runs: map[string]*localRun{}, byToken: map[string]*session{}, byTask: map[uuid.UUID]*localRun{}, limit: -1, wake: make(chan struct{}),
 	}, nil
 }
 
 // Start picks up what this computer held when the app was closed.
 func (s *Service) Start() {
+	go s.devices.start(s.life)
 	runs := s.held.load()
 	for _, run := range runs {
 		s.copies.pin(run.Offer, run.Config)
@@ -670,5 +675,5 @@ func (c connector) Connect(ctx context.Context, endpoint port.RemoteToolEndpoint
 	if ses == nil {
 		return c.inner.Connect(ctx, endpoint)
 	}
-	return ses.proxies(), func() {}, nil
+	return append(ses.proxies(), ses.phones...), func() {}, nil
 }

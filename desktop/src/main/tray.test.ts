@@ -45,6 +45,17 @@ function snapshot(patch: Partial<SupervisorSnapshot>): SupervisorSnapshot {
 }
 
 describe("AppTray", () => {
+  it("says when agents use a device, and stops saying it", () => {
+    const tray = new AppTray(deps);
+    tray.create();
+    tray.update(snapshot({ devicesInUse: 1 }));
+    expect(native.menu.map((i) => i.label)).toContain("Agents are using a simulator or emulator");
+    expect(native.tooltip).toContain("simulator");
+    tray.update(snapshot({ devicesInUse: 0 }));
+    expect(native.menu.map((i) => i.label).join()).not.toContain("Agents are using");
+    tray.destroy();
+  });
+
   it("rebuilds only when something it draws has changed", () => {
     const tray = new AppTray(deps);
     tray.create();

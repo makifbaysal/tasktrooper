@@ -3,6 +3,8 @@ package mobile
 import (
 	"context"
 	"errors"
+	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/google/uuid"
@@ -46,6 +48,8 @@ type Pool struct {
 	// id, which is what identifies "one run" everywhere else in this process.
 	bound map[uuid.UUID]*Session
 	hub   Hub
+	// transport is how the hub is reached when this process cannot dial it.
+	transport http.RoundTripper
 }
 
 func NewPool() *Pool { return &Pool{bound: map[uuid.UUID]*Session{}} }
@@ -96,14 +100,19 @@ func (p *Pool) Reconfigure(cfgs []Config) {
 		existing[s.udid()] = s
 	}
 	next := make([]*Session, 0, len(cfgs))
+	var changed []*Session
+	to := map[*Session]Config{}
 	keep := make(map[*Session]bool, len(cfgs))
 	for _, cfg := range cfgs {
 		s, ok := existing[cfg.DeviceUDID]
 		if !ok {
-			s = NewSession(cfg)
+			s = NewSessionOn(cfg, p.transport)
 			s.hub = p.hub
-		} else {
+			s.noWait = p.transport != nil
+		} else if p.transport == nil {
 			s.Reconfigure(cfg)
+		} else if s.ident.Load().cfg != cfg {
+			changed, to[s] = append(changed, s), cfg
 		}
 		next = append(next, s)
 		keep[s] = true
@@ -125,7 +134,14 @@ func (p *Pool) Reconfigure(cfgs []Config) {
 	// Outside the lock: releasing talks to Appium over the network. A phone the
 	// installation no longer claims must not stay held, or it stays away from
 	// whoever does claim it until the hub's own timeout.
+	for _, s := range changed {
+		go s.Reconfigure(to[s]) // it may be in a call
+	}
 	for _, s := range dropped {
+		if p.transport != nil {
+			go s.Release(context.Background())
+			continue
+		}
 		s.Release(context.Background())
 	}
 }
@@ -184,9 +200,14 @@ func runOf(ctx context.Context) uuid.UUID {
 func (p *Pool) acquire(ctx context.Context) (*Session, error) {
 	run := runOf(ctx)
 	p.mu.Lock()
-	if s, ok := p.bound[run]; ok {
-		p.mu.Unlock()
+	s, bound := p.bound[run]
+	p.mu.Unlock()
+	if bound && !s.takenFrom(run) {
 		return s, nil
+	}
+	p.mu.Lock()
+	if bound && p.bound[run] == s {
+		delete(p.bound, run)
 	}
 	candidates := append([]*Session(nil), p.sessions...)
 	p.mu.Unlock()
@@ -195,7 +216,12 @@ func (p *Pool) acquire(ctx context.Context) (*Session, error) {
 		return nil, errNotConfigured
 	}
 	var lastErr error
+	tried := false
 	for _, s := range candidates {
+		if !kindAllowed(ctx, s.kind()) {
+			continue
+		}
+		tried = true
 		err := s.take(ctx, run)
 		switch {
 		case err == nil:
@@ -216,6 +242,9 @@ func (p *Pool) acquire(ctx context.Context) (*Session, error) {
 	}
 	if lastErr != nil {
 		return nil, lastErr
+	}
+	if !tried {
+		return nil, errNotConfigured
 	}
 	return nil, errDeviceBusy
 }
@@ -247,7 +276,7 @@ func (p *Pool) Release(ctx context.Context) {
 	s, ok := p.bound[run]
 	delete(p.bound, run)
 	p.mu.Unlock()
-	if ok {
+	if ok && !s.takenFrom(run) {
 		s.Release(ctx)
 	}
 }
@@ -317,3 +346,85 @@ func (p *Pool) TaskAttacher() port.TaskImageAttacher {
 	defer p.mu.Unlock()
 	return p.attacher
 }
+
+// NewPoolOn is NewPool for a hub reached through rt.
+func NewPoolOn(rt http.RoundTripper) *Pool {
+	p := NewPool()
+	p.transport = rt
+	return p
+}
+
+type kindsKey struct{}
+
+// WithKinds limits the devices a run may be handed; none is every kind.
+func WithKinds(ctx context.Context, kinds ...string) context.Context {
+	return context.WithValue(ctx, kindsKey{}, kinds)
+}
+
+func kindAllowed(ctx context.Context, kind string) bool {
+	kinds, _ := ctx.Value(kindsKey{}).([]string)
+	return len(kinds) == 0 || slices.Contains(kinds, kind)
+}
+
+// Holds reports whether run has a device.
+func (p *Pool) Holds(run uuid.UUID) bool {
+	p.mu.Lock()
+	s, ok := p.bound[run]
+	p.mu.Unlock()
+	return ok && !s.takenFrom(run)
+}
+
+// Has reports whether there is a device of one of kinds; none is any.
+func (p *Pool) Has(kinds ...string) bool {
+	for _, s := range p.snapshot() {
+		if len(kinds) == 0 || slices.Contains(kinds, s.kind()) {
+			return true
+		}
+	}
+	return false
+}
+
+// Lease names the Appium session run has its device in; "" when it has none.
+func (p *Pool) Lease(run uuid.UUID) string {
+	p.mu.Lock()
+	s, ok := p.bound[run]
+	p.mu.Unlock()
+	if !ok {
+		return ""
+	}
+	if id := s.ident.Load(); id.owner == run {
+		return id.lease
+	}
+	return ""
+}
+
+// Foreground names the app in front on run's device; "" when nobody can tell.
+func (p *Pool) Foreground(ctx context.Context, run uuid.UUID) string {
+	if p.Lease(run) == "" {
+		return ""
+	}
+	p.mu.Lock()
+	s := p.bound[run]
+	p.mu.Unlock()
+	if s == nil {
+		return ""
+	}
+	return s.foreground(ctx)
+}
+
+// Alert reports whether a system alert is up on run's device.
+func (p *Pool) Alert(ctx context.Context, run uuid.UUID) bool {
+	p.mu.Lock()
+	s := p.bound[run]
+	p.mu.Unlock()
+	if s == nil || p.Lease(run) == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessionID != "" && s.callSessionLocked(ctx, http.MethodGet, "/alert/text", nil, nil) == nil
+}
+
+// SessionUDID is the device a session an Appium hub lists is on; "" when it
+// does not say.
+func SessionUDID(caps map[string]interface{}) string { return sessionUDID(caps) }

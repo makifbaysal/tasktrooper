@@ -517,6 +517,21 @@ export interface DesktopAnalyticsHost {
 }
 
 /**
+ * Whether agents may use this computer's simulators and emulators (bridge 13,
+ * account mode). `set(true)` is asked of the person in a native dialog and
+ * rejects with "declined" when they say no.
+ */
+export interface DesktopAgentDevicesState {
+  allowed: boolean;
+  inUse: number;
+}
+
+export interface DesktopAgentDevicesHost {
+  get(): Promise<DesktopAgentDevicesState>;
+  set(on: boolean): Promise<DesktopAgentDevicesState>;
+}
+
+/**
  * The developer tools the shell can install for the team's agents, by id —
  * mirrors `TOOLCHAIN_IDS` in `desktop/src/ipc/types.ts`, in the same order.
  * The page only ever sends these ids: every command, URL and package name
@@ -845,6 +860,8 @@ export interface TaskTrooperDesktopHost {
   updates?: DesktopUpdatesHost;
   /** Bridge 4. Absent in a browser and in older shells. */
   analytics?: DesktopAnalyticsHost;
+  /** Bridge 13. Absent in a browser and in older shells; refused in local mode. */
+  agentDevices?: DesktopAgentDevicesHost;
   /** Bridge 5. Absent in a browser and in older shells. */
   toolchain?: DesktopToolchainHost;
   /** Bridge 8. Absent in a browser, in older shells and in account mode. */
@@ -875,6 +892,7 @@ export interface TaskTrooperDesktopHost {
    * 10: `runner.wake()` — the page relays the cloud's wake signal.
    * 11: `runner.wakeListening()` — the page reports it is listening for that signal.
    * 12: `account.reflection` — the person's yes to reflection on this computer.
+   * 13: `agentDevices` — agents and this computer's simulators and emulators (account mode only).
    */
   bridgeVersion?: number;
   /**
@@ -910,6 +928,10 @@ export function desktopUpdates(): DesktopUpdatesHost | null {
 
 export function desktopAnalytics(): DesktopAnalyticsHost | null {
   return window.__tasktrooperDesktop?.analytics ?? null;
+}
+
+export function desktopAgentDevices(): DesktopAgentDevicesHost | null {
+  return window.__tasktrooperDesktop?.mode === "account" ? (window.__tasktrooperDesktop.agentDevices ?? null) : null;
 }
 
 export function desktopAccount(): NonNullable<TaskTrooperDesktopHost["account"]> | null {

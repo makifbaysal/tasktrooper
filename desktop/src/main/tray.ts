@@ -117,6 +117,7 @@ export class AppTray {
     const glyph = glyphFor(snapshot);
     const tone = this.#tone();
     const line = describe(snapshot);
+    const devices = devicesNote(snapshot);
     const busy = snapshot?.state === "starting" || snapshot?.state === "stopping" || snapshot?.state === "preflight";
     const up = snapshot?.state === "running" || snapshot?.state === "degraded";
     const update = this.#update;
@@ -126,6 +127,7 @@ export class AppTray {
       glyph,
       tone,
       line,
+      devices,
       busy,
       up,
       subject,
@@ -140,7 +142,7 @@ export class AppTray {
     this.#shown = shown;
 
     tray.setImage(trayIcon(glyph, tone));
-    tray.setToolTip(banner ? `TaskTrooper — ${banner.label}; ${line}` : `TaskTrooper — ${line}`);
+    tray.setToolTip(`TaskTrooper — ${[banner?.label, devices, line].filter(Boolean).join("; ")}`);
 
     tray.setContextMenu(
       Menu.buildFromTemplate([
@@ -152,6 +154,7 @@ export class AppTray {
             ]
           : []),
         { label: line, enabled: false },
+        ...(devices ? [{ label: devices, enabled: false }] : []),
         { type: "separator" },
         { label: `Start ${subject}`, enabled: !busy && !up, click: () => this.#deps.start() },
         { label: `Stop ${subject}`, enabled: !busy && up, click: () => this.#deps.stop() },
@@ -214,6 +217,13 @@ export class AppTray {
     }
     return items;
   }
+}
+
+/** What a person whose simulator moves by itself should find here. */
+function devicesNote(snapshot: SupervisorSnapshot | null): string | null {
+  const n = snapshot?.devicesInUse ?? 0;
+  if (n === 0) return null;
+  return n === 1 ? "Agents are using a simulator or emulator" : `Agents are using ${n} simulators or emulators`;
 }
 
 function glyphFor(snapshot: SupervisorSnapshot | null): TrayGlyph {

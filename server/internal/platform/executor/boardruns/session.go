@@ -23,6 +23,7 @@ import (
 	"github.com/makifbaysal/tasktrooper/server/internal/application/board"
 	appcontext "github.com/makifbaysal/tasktrooper/server/internal/application/context"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/localrun"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/prompt"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/registry"
 	usageapp "github.com/makifbaysal/tasktrooper/server/internal/application/usage"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
@@ -69,7 +70,13 @@ type session struct {
 	// hub is nil for a repository that is not on GitHub.
 	hub      *gitHub
 	pipeline pipelineRead
-	gen      int // of the run's writes
+	gen      int                 // of the run's writes
+	phones   []port.ToolExecutor // the run's device tools, on this computer
+
+	phone      sync.Mutex
+	opening    string // the app a launch is about; under phone
+	opened     struct{ app, lease string }
+	devicesOff bool // the person has not allowed them
 }
 
 func newSession(s *Service, run *localRun, claim localrun.Claim) *session {
@@ -93,6 +100,21 @@ func (s *session) carryOut(ctx context.Context) *localrun.FinishRequest {
 	client := s.svc.cfg.Runner
 	client.SetGitHubTokenSource(s.svc.gitHubToken)
 	ctx = withSession(ctx, s)
+	s.svc.devices.start(ctx)
+	s.phones = s.deviceTools(ctx)
+	// At once when the run is stopped or the app closes: its CLI may take a
+	// while to end.
+	s.svc.wg.Add(1)
+	ended := context.AfterFunc(ctx, func() {
+		defer s.svc.wg.Done()
+		s.svc.devices.release(s.b.Job.Run.ID)
+	})
+	defer func() {
+		if ended() {
+			s.svc.wg.Done()
+		}
+		s.svc.devices.release(s.b.Job.Run.ID)
+	}()
 
 	var ex port.TaskExecutor
 	tr := &sessionTransport{RunnerTransport: client, ses: s}
@@ -423,6 +445,7 @@ func (s *Service) gitHubToken(ctx context.Context) (string, error) {
 // did: what people asked for and moved meanwhile decides what follows, and the
 // run's last calls come right after it.
 func (s *session) afterCLI(ctx context.Context) {
+	s.svc.devices.release(s.b.Job.Run.ID)
 	s.mu.Lock()
 	recent := time.Since(s.snapAt) < endFresh
 	s.mu.Unlock()
@@ -497,6 +520,15 @@ func (c checkouts) CommitPush(ctx context.Context, member string, req port.Remot
 		return port.CheckoutPushResult{}, err
 	}
 	return c.RemoteCheckouts.CommitPush(ctx, member, req)
+}
+
+// NoUIEvidence is why nothing on this computer could look at the app; "" is the
+// usual reason.
+func (s *session) NoUIEvidence() string {
+	if s.devicesOff {
+		return prompt.MobileLocalDevicesOffText()
+	}
+	return ""
 }
 
 func (s *session) RunContext() board.LocalContext { return s.b.Context }

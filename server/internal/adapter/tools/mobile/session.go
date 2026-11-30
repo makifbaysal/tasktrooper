@@ -42,6 +42,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -145,7 +146,11 @@ func (c Config) Configured() bool {
 // Appium session is reused across calls for the same reason the browser reuses
 // one tab: launch then tap then screenshot must all see the same app state.
 type Session struct {
-	cfg    Config
+	cfg Config
+	// ident is what others may ask about without waiting for a call in flight.
+	ident atomic.Pointer[identity]
+	// noWait makes a run that finds the phone in a call take another one.
+	noWait bool
 	client *http.Client
 
 	mu        sync.Mutex
@@ -171,11 +176,13 @@ type Session struct {
 }
 
 func NewSession(cfg Config) *Session {
-	return &Session{
+	s := &Session{
 		cfg:    cfg,
 		client: &http.Client{Timeout: createTimeout + 30*time.Second},
 		now:    time.Now,
 	}
+	s.noteLocked()
+	return s
 }
 
 func (s *Session) setHub(h Hub) {
@@ -190,9 +197,7 @@ func (s *Session) Configured() bool {
 	if s == nil {
 		return false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.cfg.Configured()
+	return s.ident.Load().cfg.Configured()
 }
 
 // udid names the phone this session drives — the local address the bridge
@@ -201,9 +206,7 @@ func (s *Session) udid() string {
 	if s == nil {
 		return ""
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.cfg.DeviceUDID
+	return s.ident.Load().cfg.DeviceUDID
 }
 
 // held reports whether this pod has a lease on the phone right now.
@@ -211,9 +214,7 @@ func (s *Session) held() bool {
 	if s == nil {
 		return false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.sessionID != ""
+	return s.ident.Load().lease != ""
 }
 
 // take claims the phone for one run, or refuses with errDeviceBusy.
@@ -222,7 +223,12 @@ func (s *Session) held() bool {
 // for a free one, and a take that quietly shared a live session would hand two
 // runs the same device instead of sending the second one to the next phone.
 func (s *Session) take(ctx context.Context, run uuid.UUID) error {
-	s.mu.Lock()
+	switch owner := s.ident.Load().owner; {
+	case !s.noWait || owner == run:
+		s.mu.Lock()
+	case owner != uuid.Nil || !s.mu.TryLock():
+		return errDeviceBusy
+	}
 	defer s.mu.Unlock()
 	if !s.cfg.Configured() {
 		return errNotConfigured
@@ -231,11 +237,13 @@ func (s *Session) take(ctx context.Context, run uuid.UUID) error {
 		return errDeviceBusy
 	}
 	s.owner = run
+	s.noteLocked()
 	if err := s.ensureLocked(ctx, ""); err != nil {
 		// Not held after all, so the claim goes back: keeping it would make the
 		// next run walk past a phone that is merely unreachable as though
 		// somebody were using it.
 		s.owner = uuid.Nil
+		s.noteLocked()
 		return err
 	}
 	return nil
@@ -253,6 +261,9 @@ func (s *Session) Reconfigure(cfg Config) {
 	if s == nil {
 		return
 	}
+	if s.ident.Load().cfg == cfg {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cfg == cfg {
@@ -260,6 +271,7 @@ func (s *Session) Reconfigure(cfg Config) {
 	}
 	s.closeLocked(context.Background())
 	s.cfg = cfg
+	s.noteLocked()
 }
 
 // Probe reports whether the device is free right now, without taking it. The
@@ -335,6 +347,9 @@ func sessionUDID(caps map[string]interface{}) string {
 func (s *Session) run(ctx context.Context, method, path string, body, out interface{}) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.claimLocked(ctx) {
+		return errDeviceBusy
+	}
 	if err := s.ensureLocked(ctx, ""); err != nil {
 		return err
 	}
@@ -354,8 +369,12 @@ func (s *Session) run(ctx context.Context, method, path string, body, out interf
 func (s *Session) launch(ctx context.Context, appID, appURL string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.claimLocked(ctx) {
+		return errDeviceBusy
+	}
 	if s.sessionID != "" && s.appID != appID {
 		s.closeLocked(context.WithoutCancel(ctx))
+		s.claimLocked(ctx)
 	}
 	if err := s.ensureLocked(ctx, appID); err != nil {
 		return err
@@ -428,6 +447,7 @@ func (s *Session) ensureLocked(ctx context.Context, appID string) error {
 	s.sessionID = id
 	s.appID = appID
 	s.lastUsed = s.now()
+	s.noteLocked()
 	s.startIdleWatchLocked()
 	log.Info().Str("udid", s.cfg.DeviceUDID).Msg("mobile: device lease taken")
 	return nil
@@ -547,10 +567,11 @@ func (s *Session) closeLocked(ctx context.Context) {
 	s.sessionID = ""
 	s.appID = ""
 	s.owner = uuid.Nil
+	s.noteLocked()
 	if id == "" {
 		return
 	}
-	delCtx, cancel := context.WithTimeout(ctx, deleteTimeout)
+	delCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deleteTimeout)
 	defer cancel()
 	if err := s.do(delCtx, s.cfg, http.MethodDelete, "/session/"+id, nil, nil); err != nil {
 		// The lease is dropped locally regardless: holding a session this pod
@@ -748,4 +769,71 @@ func (s *Session) idleAndFree() bool {
 	}
 	defer s.mu.Unlock()
 	return s.sessionID == ""
+}
+
+// claimLocked makes the calling run the phone's owner. False when another run
+// took it since: an idle lease is released under a run that still thinks it
+// holds the phone.
+func (s *Session) claimLocked(ctx context.Context) bool {
+	run := runOf(ctx)
+	if s.owner != uuid.Nil && s.owner != run {
+		return false
+	}
+	s.owner = run
+	s.noteLocked()
+	return true
+}
+
+// identity is who holds which phone in which session.
+type identity struct {
+	cfg   Config
+	owner uuid.UUID
+	lease string
+}
+
+// noteLocked follows every change of what identity names.
+func (s *Session) noteLocked() {
+	s.ident.Store(&identity{cfg: s.cfg, owner: s.owner, lease: s.sessionID})
+}
+
+func (s *Session) takenFrom(run uuid.UUID) bool {
+	owner := s.ident.Load().owner
+	return owner != uuid.Nil && owner != run
+}
+
+func (s *Session) kind() string { return s.ident.Load().cfg.Kind }
+
+// foreground names the app in front; "" when Appium cannot tell.
+func (s *Session) foreground(ctx context.Context) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sessionID == "" {
+		return ""
+	}
+	if s.cfg.Kind == domain.DeviceKindIOSSimulator {
+		var out struct {
+			Value struct {
+				BundleID string `json:"bundleId"`
+			} `json:"value"`
+		}
+		if s.scriptLocked(ctx, "mobile: activeAppInfo", nil, &out) != nil {
+			return ""
+		}
+		return out.Value.BundleID
+	}
+	var out struct {
+		Value string `json:"value"`
+	}
+	if s.scriptLocked(ctx, "mobile: getCurrentPackage", nil, &out) != nil {
+		return ""
+	}
+	return out.Value
+}
+
+func (s *Session) scriptLocked(ctx context.Context, name string, args map[string]any, out any) error {
+	list := []any{}
+	if args != nil {
+		list = append(list, args)
+	}
+	return s.callSessionLocked(ctx, http.MethodPost, "/execute/sync", map[string]interface{}{"script": name, "args": list}, out)
 }

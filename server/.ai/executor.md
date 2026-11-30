@@ -776,6 +776,13 @@ calls the cloud only to claim the run, to write to the board and to settle it.
   kept after it. An open pull request of the run's branch is not ensured again.
   None of it decides anything: a merge, a done stamp, a verdict and the pull
   request on the record are the cloud's, which asks GitHub itself.
+- **Device tools** (`boardruns/devices.go`, `drive.go`): a claim may name the
+  `mobile_*` tools the run has and the apps they may open. They drive a simulator
+  or emulator already running on this computer, through the runner's
+  `mobile.drive`, and only with the person's leave (desktop/CLAUDE.md). A device
+  somebody has a session on is not taken, only the run's own app is looked at, and
+  only an app a run itself installed is ever cleared. A screenshot leaves the
+  computer only when the run attaches it.
 - **Only with a `data_dir`**, and only for a runner that polls `local.next`.
   `board_runs` in `GET /exec/health` says so.
 
@@ -799,6 +806,8 @@ people needs it:
 | `adapter/vcs/github` | tracing on the HTTP client, the pull request of a branch; `WithClient` and the conditional client are the same |
 | `application/board` (`taskpr.go`) | the repository record names the GitHub repository only where there is no git; with one, the local edition resolves it as it always did |
 | `platform/executor/boardruns` (GitHub reads) | the tests that need the server: a run's calls counted, and a computer that says otherwise for each decision |
+| `platform/executor/boardruns` (device tools) | the tests that need the server: calls of a mobile run, attachments and their count |
+| `application/board` (`local_run.go`) | `LocalWriteAttach` is only the wire here: storing the picture, its limits and its name are the server's |
 | `adapter/runner` | call signing, settings, capabilities per tenant (one member here) |
 | `adapter/executorremote` | one-shot model calls, the shared slots |
 | `adapter/cli/*/remote*.go` | nothing; `remote_shared_slots.go` is there with no store behind it |

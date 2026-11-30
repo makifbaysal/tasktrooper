@@ -149,6 +149,9 @@ func appiumHubArgs(base string) ([]string, error) {
 	if path := strings.TrimRight(u.Path, "/"); path != "" {
 		args = append(args, "--base-path", path)
 	}
+	// Sessions can be listed, so a run takes no device somebody else uses
+	// (Appium 3 lists none without this).
+	args = append(args, "--allow-insecure", "*:session_discovery")
 	// Its output is kept for error messages, where escape codes are noise.
 	return append(args, "--log-no-colors"), nil
 }

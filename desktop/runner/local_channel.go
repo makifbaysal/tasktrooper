@@ -295,6 +295,9 @@ func (l *localChannel) dispatch(ctx context.Context, inst *executorProcess, call
 		handler = refuseLocal(failure(codeUnsupportedMethod, "%s is the cloud's to call, not the executor's", call.Method))
 	case call.Method == "cancel":
 	default:
+		if call.Method == mobileDriveMethod {
+			handler = http.HandlerFunc(l.server.driveMobile)
+		}
 		select {
 		case l.slots <- struct{}{}:
 			release = func() { <-l.slots }

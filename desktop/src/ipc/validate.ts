@@ -291,6 +291,7 @@ export function validateSettingsPatch(raw: unknown): Partial<UserSettings> {
   }
   if (o.accountOrigin !== undefined) out.accountOrigin = asOriginShaped(o.accountOrigin, "settings.accountOrigin");
   if (o.analytics !== undefined) out.analytics = asBoolean(o.analytics, "settings.analytics");
+  if (o.agentDevices !== undefined) out.agentDevices = asBoolean(o.agentDevices, "settings.agentDevices");
   return out;
 }
 
@@ -323,6 +324,11 @@ export function validateSignIn(raw: unknown): AccountSignInRequest {
   if (raw === undefined || raw === null) return {};
   const o = asRecord(raw, "signIn");
   return o.origin === undefined ? {} : { origin: asOriginShaped(o.origin, "signIn.origin") };
+}
+
+export function validateAgentDevicesSet(raw: unknown): { on: boolean } {
+  const o = asRecord(raw, "agentDevices");
+  return { on: asBoolean(o.on, "agentDevices.on") };
 }
 
 export function validateAnalyticsSet(raw: unknown): { on: boolean } {

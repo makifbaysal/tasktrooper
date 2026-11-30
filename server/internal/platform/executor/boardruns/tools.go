@@ -31,6 +31,9 @@ func (s *session) ForRun(ctx context.Context, _ core.MCPRun) (core.MCPConfig, fu
 			names = append(names, name)
 		}
 	}
+	for _, tool := range s.phones {
+		names = append(names, tool.Name())
+	}
 	return core.MCPConfig{URL: s.claim.MCPURL, Token: s.run.held.Offer.Token, Tools: names}, func() {}, nil
 }
 

@@ -155,6 +155,9 @@ type wireConfig struct {
 	// when an Appium call needs it and to stop once idle (appium_hub.go).
 	// Absent, whoever runs a hub there does — the member, by hand.
 	AppiumBin string `json:"appium_bin,omitempty"`
+	// AllowDevices is the person's yes to agents using this computer's
+	// simulators and emulators. A control line changes it later.
+	AllowDevices bool `json:"allow_devices,omitempty"`
 
 	// The three other host-executed CLIs' binaries, optional for the same
 	// reason the mobile ones are: a Mac without one of them installed is
@@ -207,6 +210,7 @@ type wireConfig struct {
 
 // config is the validated form of wireConfig.
 type config struct {
+	allowDevices      bool
 	runnerURL         string
 	runnerToken       string
 	tenantID          string
@@ -475,6 +479,7 @@ func loadConfig(line []byte) (config, error) {
 		providers:                providers,
 		mcpServers:               mcpServers,
 		runnerDataDir:            runnerData,
+		allowDevices:             wire.AllowDevices,
 		runBufferBytes:           runBuffer,
 	}, nil
 }
@@ -577,6 +582,10 @@ func main() {
 			state.hub = newAppiumHub(cfg, defaultHubTimings)
 			state.hub.resume()
 			state.seedEmbeddingsBaseURLIfUnset(cfg.embeddingsBaseURL)
+			state.devices.allow(cfg.allowDevices)
+			if cfg.appiumBaseURL != "" {
+				state.devices.end = newRunnerServer(cfg, state).endDriven
+			}
 			state.executor = newExecutorSupervisor(cfg, state.getEmbeddingsBaseURL, defaultExecutorTimings)
 			state.executor.start()
 			// The rest of stdin, for as long as this process lives, and its
@@ -646,6 +655,9 @@ func readLine(r *bufio.Reader) ([]byte, error) {
 // today and the envelope exists so a third does not need a new pipe.
 type controlMessage struct {
 	Type string `json:"type"`
+	// Allowed is, of a "devices" line, whether agents may use this computer's
+	// simulators and emulators.
+	Allowed bool `json:"allowed,omitempty"`
 	// Report is the desktop app's environment preflight, passed through
 	// verbatim. This program does not probe: detection lives in the app's
 	// services/detect.ts, which is the one place that knows how this Mac's
@@ -739,6 +751,8 @@ func readControl(ctx context.Context, r *bufio.Reader, state *state) {
 				ex.setEmbeddingsBaseURL(trimmed)
 			}
 			log.Debug().Str("url", trimmed).Msg("embeddings base url updated")
+		case "devices":
+			state.devices.allow(msg.Allowed)
 		case "wake":
 			state.wake()
 		case "listening":
@@ -801,6 +815,8 @@ type state struct {
 	// listening is set by the desktop app while its page is listening for
 	// that signal, and taken by each hello decision (helloClock).
 	listening atomic.Bool
+	// devices is the person's leave for agents to use this computer's devices.
+	devices driveSessions
 }
 
 func newState() *state {

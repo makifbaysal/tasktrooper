@@ -19,7 +19,7 @@ import { accountPreflight, emptyReport, executorDataDir, firstBlocker, itemById,
 import { LogStore } from "../supervisor/log-buffer.js";
 import { forgetBoardConfig } from "./board-config.js";
 import { RunnerChild } from "./child.js";
-import { childEnv, embeddingsMessage, listeningMessage, preflightMessage, reflectionMessage, runnerConfig, wakeMessage } from "./env.js";
+import { childEnv, devicesMessage, embeddingsMessage, listeningMessage, preflightMessage, reflectionMessage, runnerConfig, wakeMessage } from "./env.js";
 import { isAuthRejection, parseRunnerLine } from "./runner-log.js";
 import type { ToolchainRuntime } from "../toolchain/runtime-env.js";
 
@@ -79,6 +79,7 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
   #blocker: Blocker | undefined;
   #since = Date.now();
   #tunnel: TunnelStatus = { state: "unknown", changedAt: Date.now() };
+  #devicesInUse = 0;
 
   #settings: UserSettings | null = null;
   #overrides: Overrides = {};
@@ -113,6 +114,7 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
       since: this.#since,
       children: [this.#child.status()],
       tunnel: this.#tunnel,
+      devicesInUse: this.#devicesInUse,
     };
   }
 
@@ -162,6 +164,11 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
    */
   setEmbeddingsBaseURL(url: string): void {
     this.#child.send(embeddingsMessage(url));
+  }
+
+  /** The person's decision about this computer's simulators and emulators. A runner not running reads it at its next spawn. */
+  allowDevices(on: boolean): void {
+    this.#child.send(devicesMessage(on));
   }
 
   /** Calls wait in the cloud for this computer: the runner claims them now. */
@@ -336,6 +343,7 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
     }
 
     if (this.#child.state !== "idle") await this.#child.stop();
+    this.#devicesInUse = 0;
 
     this.#tunnel = { state: "detached", changedAt: Date.now(), detail: "stopped" };
     if (final !== "failed") {
@@ -397,6 +405,10 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
 
   #onChildLog(stream: "stdout" | "stderr", text: string): void {
     const parsed = parseRunnerLine(text);
+    if (parsed.devicesInUse !== undefined && parsed.devicesInUse !== this.#devicesInUse) {
+      this.#devicesInUse = parsed.devicesInUse;
+      this.#emitState();
+    }
     if (parsed.tunnel) this.#setTunnel(parsed.tunnel);
     if (isAuthRejection(text)) {
       this.#setTunnel({
@@ -409,6 +421,7 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
   }
 
   #onChildCrashed(): void {
+    this.#devicesInUse = 0;
     if (!this.running) return;
 
     if (this.#tunnel.state !== "auth-failed") {

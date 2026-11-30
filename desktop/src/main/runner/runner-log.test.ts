@@ -32,6 +32,12 @@ describe("parseRunnerLine", () => {
     expect(parsed.tunnel?.retryAt).toBeGreaterThanOrEqual(before + 8000);
   });
 
+  it("reads how many devices agents have open", () => {
+    const line = (n: number): string => `{"level":"info","count":${n},"message":"devices in use by agents"}`;
+    expect(parseRunnerLine(line(2)).devicesInUse).toBe(2);
+    expect(parseRunnerLine(line(0)).devicesInUse).toBe(0);
+  });
+
   it("moves the tunnel to detached on a clean shutdown", () => {
     const parsed = parseRunnerLine('{"level":"info","time":"2026-09-28T00:00:00Z","message":"shut down cleanly"}');
     expect(parsed.tunnel).toMatchObject({ state: "detached", detail: "shut down" });

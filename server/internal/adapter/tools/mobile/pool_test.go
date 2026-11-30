@@ -151,3 +151,38 @@ func TestProbeIsTrueWhileAnyPhoneIsFree(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, p.Probe(context.Background()), "both phones are held")
 }
+
+// An idle lease is released under a run that still thinks it holds the device.
+// Whoever takes it next has it alone: the first run neither drives it nor gives
+// it back.
+func TestARunWhoseIdleDeviceWasTakenIsHandedAnother(t *testing.T) {
+	p, _ := poolOf(t, "127.0.0.1:5555", "127.0.0.1:5556")
+	first, second := runCtx(t), runCtx(t)
+	one, err := p.acquire(first)
+	require.NoError(t, err)
+	one.Release(context.Background()) // what the idle watch does
+	took, err := p.acquire(second)
+	require.NoError(t, err)
+	require.Same(t, one, took)
+
+	require.ErrorIs(t, one.run(first, "GET", "/source", nil, nil), errDeviceBusy)
+	require.ErrorIs(t, one.launch(first, "com.acme", ""), errDeviceBusy)
+	require.False(t, p.Holds(runOf(first)))
+	other, err := p.acquire(first)
+	require.NoError(t, err)
+	require.NotSame(t, one, other)
+
+	p.bound[runOf(first)] = one
+	p.Release(first)
+	require.True(t, one.held(), "another run's device stays its own")
+}
+
+func TestARunIsHandedOnlyADeviceOfItsKind(t *testing.T) {
+	p, _ := poolOf(t, "127.0.0.1:5555")
+	_, err := p.acquire(WithKinds(runCtx(t), "ios_simulator"))
+	require.ErrorIs(t, err, errNotConfigured)
+	require.False(t, p.Has("ios_simulator"))
+	require.True(t, p.Has())
+	_, err = p.acquire(WithKinds(runCtx(t)))
+	require.NoError(t, err)
+}

@@ -2098,10 +2098,16 @@ var ErrUngroundedQA = errors.New("QA run executed nothing")
 // gate asks for. Failing it again would loop on a check it cannot pass, so
 // the card moves to human_uat with a note, and the run completes.
 func (r *Runner) routeToHumanUATForRemoteUIEvidence(ctx context.Context, job RunJob, run domain.TaskAgentRun) error {
+	reason := remoteUIEvidenceUnavailableReason
+	if s, ok := r.local.(interface{ NoUIEvidence() string }); ok {
+		if why := s.NoUIEvidence(); why != "" {
+			reason = why
+		}
+	}
 	if r.taskUpdater != nil {
 		if _, err := r.taskUpdater.AddComment(ctx, job.RepositoryID, job.Task.ID, domain.CreateTaskCommentRequest{
 			AuthorType: "system",
-			Content:    remoteUIEvidenceUnavailableReason,
+			Content:    reason,
 		}); err != nil {
 			log.Warn().Err(err).Str("task_id", job.Task.ID.String()).Msg("remote UI evidence note failed")
 		}
@@ -2122,7 +2128,7 @@ func (r *Runner) routeToHumanUATForRemoteUIEvidence(ctx context.Context, job Run
 		Msg("remote run: routed to human_uat, browser evidence not collectable on the assignee's computer")
 
 	run.Status = domain.TaskAgentRunStatusCompleted
-	run.Summary = truncateHead(remoteUIEvidenceUnavailableReason, 500)
+	run.Summary = truncateHead(reason, 500)
 	pctx, cancel := persistCtx(ctx)
 	defer cancel()
 	if _, updateErr := r.runs.Update(pctx, run); updateErr != nil {
