@@ -17,6 +17,8 @@ type SessionStore interface {
 	ListByAgent(ctx context.Context, agentID uuid.UUID, limit, offset int) ([]domain.Session, error)
 	ListMessages(ctx context.Context, sessionID uuid.UUID) ([]domain.SessionMessage, error)
 	AppendMessage(ctx context.Context, sessionID uuid.UUID, role domain.Role, content string, toolCalls []byte, clarification []byte) (domain.SessionMessage, error)
+	// AppendHiddenMessage stores a message the model reads and no client is shown.
+	AppendHiddenMessage(ctx context.Context, sessionID uuid.UUID, role domain.Role, content string) (domain.SessionMessage, error)
 	UpdateWorkspaceDir(ctx context.Context, id uuid.UUID, workspaceDir string) error
 	UpdateProjectRoot(ctx context.Context, id uuid.UUID, projectRoot string) error
 	// UpdateTitle sets the chat's display name and freezes it: autoTitled=true

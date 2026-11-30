@@ -543,7 +543,7 @@ func (s *Service) appendChatEvidence(ctx context.Context, b *strings.Builder, ag
 			continue
 		}
 		for _, m := range msgs {
-			if m.CreatedAt.Before(from) || m.CreatedAt.After(to) || m.Role == domain.RoleSystem {
+			if m.Hidden || m.CreatedAt.Before(from) || m.CreatedAt.After(to) || m.Role == domain.RoleSystem {
 				continue
 			}
 			lines = append(lines, fmt.Sprintf("- [%s] %s: %s", sess.ID.String()[:8], m.Role, truncate(m.Content, 300)))

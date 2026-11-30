@@ -416,7 +416,7 @@ func (s *SessionStore) scanSessions(ctx context.Context, rows interface {
 
 func (s *SessionStore) ListMessages(ctx context.Context, sessionID uuid.UUID) ([]domain.SessionMessage, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, session_id, role, content, tool_calls, clarification, created_at
+		SELECT id, session_id, role, content, tool_calls, clarification, created_at, hidden
 		FROM session_messages WHERE session_id = $1 ORDER BY created_at ASC
 	`, sessionID)
 	if err != nil {
@@ -428,7 +428,7 @@ func (s *SessionStore) ListMessages(ctx context.Context, sessionID uuid.UUID) ([
 	for rows.Next() {
 		var m domain.SessionMessage
 		var clarification []byte
-		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.ToolCalls, &clarification, &m.CreatedAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.ToolCalls, &clarification, &m.CreatedAt, &m.Hidden); err != nil {
 			return nil, fmt.Errorf("scan message: %w", err)
 		}
 		if len(clarification) > 0 {
@@ -443,14 +443,22 @@ func (s *SessionStore) ListMessages(ctx context.Context, sessionID uuid.UUID) ([
 }
 
 func (s *SessionStore) AppendMessage(ctx context.Context, sessionID uuid.UUID, role domain.Role, content string, toolCalls []byte, clarification []byte) (domain.SessionMessage, error) {
+	return s.appendMessage(ctx, sessionID, role, content, toolCalls, clarification, false)
+}
+
+func (s *SessionStore) AppendHiddenMessage(ctx context.Context, sessionID uuid.UUID, role domain.Role, content string) (domain.SessionMessage, error) {
+	return s.appendMessage(ctx, sessionID, role, content, nil, nil, true)
+}
+
+func (s *SessionStore) appendMessage(ctx context.Context, sessionID uuid.UUID, role domain.Role, content string, toolCalls []byte, clarification []byte, hidden bool) (domain.SessionMessage, error) {
 	var m domain.SessionMessage
 	var clarificationOut []byte
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO session_messages (session_id, role, content, tool_calls, clarification)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, session_id, role, content, tool_calls, clarification, created_at
-	`, sessionID, string(role), content, toolCalls, clarification).Scan(
-		&m.ID, &m.SessionID, &m.Role, &m.Content, &m.ToolCalls, &clarificationOut, &m.CreatedAt,
+		INSERT INTO session_messages (session_id, role, content, tool_calls, clarification, hidden)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id, session_id, role, content, tool_calls, clarification, created_at, hidden
+	`, sessionID, string(role), content, toolCalls, clarification, hidden).Scan(
+		&m.ID, &m.SessionID, &m.Role, &m.Content, &m.ToolCalls, &clarificationOut, &m.CreatedAt, &m.Hidden,
 	)
 	if err != nil {
 		return domain.SessionMessage{}, fmt.Errorf("append message: %w", err)

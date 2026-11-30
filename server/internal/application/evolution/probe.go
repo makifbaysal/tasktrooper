@@ -217,7 +217,7 @@ func (s *Service) chatProbeCases(ctx context.Context, agentRec domain.Agent, ref
 		}
 		for i := len(msgs) - 1; i >= 0; i-- {
 			m := msgs[i]
-			if m.Role != domain.RoleUser || len(strings.TrimSpace(m.Content)) < probeMinChatChars || m.CreatedAt.After(reflection.WindowEnd) {
+			if m.Hidden || m.Role != domain.RoleUser || len(strings.TrimSpace(m.Content)) < probeMinChatChars || m.CreatedAt.After(reflection.WindowEnd) {
 				continue
 			}
 			request := truncate(m.Content, 4000)

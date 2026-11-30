@@ -116,7 +116,6 @@ export const chatArea = {
       waiting: "Waiting for background work, I will answer again when it ends",
       stop: "Stop waiting",
       stopFailed: "Could not stop waiting",
-      updateTitle: "Background work finished",
     },
     reasoning: {
       title: "Reasoning steps ({count})",

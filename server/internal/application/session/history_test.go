@@ -37,6 +37,10 @@ func (s *stubSessionStore) ListMessages(context.Context, uuid.UUID) ([]domain.Se
 func (s *stubSessionStore) AppendMessage(context.Context, uuid.UUID, domain.Role, string, []byte, []byte) (domain.SessionMessage, error) {
 	return domain.SessionMessage{}, nil
 }
+
+func (s *stubSessionStore) AppendHiddenMessage(context.Context, uuid.UUID, domain.Role, string) (domain.SessionMessage, error) {
+	return domain.SessionMessage{}, nil
+}
 func (s *stubSessionStore) UpdateWorkspaceDir(context.Context, uuid.UUID, string) error { return nil }
 func (s *stubSessionStore) UpdateProjectRoot(context.Context, uuid.UUID, string) error  { return nil }
 func (s *stubSessionStore) UpdateTitle(context.Context, uuid.UUID, string, bool) error  { return nil }

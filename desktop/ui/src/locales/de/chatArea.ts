@@ -111,7 +111,6 @@ export const chatArea = {
       waiting: "Wartet auf Hintergrundarbeit und antwortet erneut, sobald sie endet",
       stop: "Warten beenden",
       stopFailed: "Warten konnte nicht beendet werden",
-      updateTitle: "Hintergrundarbeit abgeschlossen",
     },
     reasoning: {
       title: "Denkschritte ({count})",

@@ -111,7 +111,6 @@ export const chatArea = {
       waiting: "Esperando trabajo en segundo plano; responderá de nuevo cuando termine",
       stop: "Dejar de esperar",
       stopFailed: "No se pudo dejar de esperar",
-      updateTitle: "Trabajo en segundo plano terminado",
     },
     reasoning: {
       title: "Pasos de razonamiento ({count})",

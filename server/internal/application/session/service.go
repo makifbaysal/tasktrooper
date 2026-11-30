@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -229,6 +230,8 @@ func (s *Service) Create(ctx context.Context, req domain.CreateSessionRequest) (
 	return sess, nil
 }
 
+// Get answers what a client may see; the model's history is built from the
+// store (buildMessageHistory), which keeps the hidden messages.
 func (s *Service) Get(ctx context.Context, id uuid.UUID) (domain.Session, []domain.SessionMessage, error) {
 	sess, err := s.store.Get(ctx, id)
 	if err != nil {
@@ -238,6 +241,7 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (domain.Session, []doma
 	if err != nil {
 		return domain.Session{}, nil, err
 	}
+	msgs = slices.DeleteFunc(msgs, func(m domain.SessionMessage) bool { return m.Hidden })
 	s.enrichMessageAttachments(ctx, msgs)
 	return sess, msgs, nil
 }

@@ -116,7 +116,6 @@ export const chatArea: ChatAreaDict = {
       waiting: "Arka plandaki işi bekliyor, bitince yeniden yanıt verecek",
       stop: "Beklemeyi durdur",
       stopFailed: "Bekleme durdurulamadı",
-      updateTitle: "Arka plandaki iş bitti",
     },
     reasoning: {
       title: "Düşünme adımları ({count})",

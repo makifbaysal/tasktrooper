@@ -144,7 +144,8 @@ A chat tool that starts background work (`audience_build`, `study_start`, writin
 **wake** on the calling session (`session.Service.WakeSessionOn`, keyed by the chat session on the tool call's
 context; a repeat is idempotent). The `WakeSweeper` (5 s) asks each kind's checker whether the work ended;
 when it did — or after `WakeTimeout` (2 h), with a "still not finished" note — it deletes the row (the claim),
-appends a `**Background update:**` user-role message (`guard.session_wake_update`) and reruns the chat turn
+appends a `**Background update:**` user-role message (`guard.session_wake_update`), marked `hidden` (migration 210: the
+model reads it, `GET /v1/sessions/{id}` leaves it out), and reruns the chat turn
 (`resumeParkedTurn`), so the agent reads the result and carries on. A session with a turn in flight is skipped
 until the next pass. Checkers are wired in `platform/runtime/audience.go`; a new kind needs a
 `domain.WakeKind*` constant, a checker and a `WakeSessionOn` call in its tool.
