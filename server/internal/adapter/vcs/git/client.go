@@ -19,6 +19,7 @@ import (
 
 	githubapi "github.com/makifbaysal/tasktrooper/server/internal/adapter/vcs/github"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
+	"github.com/makifbaysal/tasktrooper/server/internal/platform/childenv"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/proctree"
 	"github.com/makifbaysal/tasktrooper/server/internal/port"
 	"github.com/rs/zerolog/log"
@@ -142,6 +143,12 @@ func (c *Client) EnsureRepoWithRemote(ctx context.Context, rootPath, name, owner
 		}
 	}
 	if _, err := c.run(ctx, rootPath, "git", "remote", "get-url", "origin"); err == nil {
+		return nil
+	}
+	// This server is the app under test: it keeps the folder local instead of
+	// creating a repository in the person's real account.
+	if childenv.UnderAgentRun() {
+		log.Info().Str("root", rootPath).Msg("started by an agent run or a local preview: not creating a GitHub repository")
 		return nil
 	}
 	if tok := c.token(ctx); tok != "" {

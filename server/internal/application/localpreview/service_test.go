@@ -123,6 +123,24 @@ func TestPreviewsOfDifferentTasksInOneRepositoryRunSideBySide(t *testing.T) {
 	assert.Equal(t, domain.LocalPreviewStarting, p.Status)
 }
 
+func TestAPreviewRunsWithoutThePersonsGitHubLogin(t *testing.T) {
+	t.Setenv("GH_TOKEN", "must-not-reach-the-app-under-test")
+	t.Setenv("GH_CONFIG_DIR", "/home/me/gh")
+	svc := newTestService(t, t.TempDir())
+	repositoryID, taskID := uuid.New(), uuid.New()
+	_, err := svc.Start(context.Background(), repositoryID, taskID, `echo "$TASKTROOPER_AGENT_RUN|$GH_TOKEN|$GH_CONFIG_DIR"; sleep 30`)
+	require.NoError(t, err)
+	t.Cleanup(svc.Close)
+
+	var logs []string
+	require.Eventually(t, func() bool {
+		p, _ := svc.Status(repositoryID, taskID)
+		logs = p.LogTail
+		return len(logs) > 0
+	}, 3*time.Second, 20*time.Millisecond)
+	assert.Regexp(t, `^1\|\|/dev/null/`, logs[0])
+}
+
 func TestStatusAndStopIgnoreAnotherRepositorysTask(t *testing.T) {
 	svc := newTestService(t, t.TempDir())
 	repositoryID, taskID := uuid.New(), uuid.New()

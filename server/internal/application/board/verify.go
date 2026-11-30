@@ -430,5 +430,5 @@ func verifyEnv(parent, overlay []string) []string {
 	extra := make([]string, 0, len(overlay)+1)
 	extra = append(extra, overlay...)
 	extra = append(extra, "npm_config_yes=false")
-	return childenv.For(parent, extra)
+	return childenv.AgentWithoutGitHub(childenv.For(parent, extra))
 }

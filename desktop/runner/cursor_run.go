@@ -372,7 +372,7 @@ func spawnArgvCLI(ctx context.Context, c *call, name, bin, dir string, argv, env
 		return nil, failure(codeNotReady, "%v", err)
 	}
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = agentEnv(env)
 	// The prompt is in argv (see the file header); leaving
 	// Stdin nil gives the CLI the null device rather than this process's own,
 	// which it has no business reading from.

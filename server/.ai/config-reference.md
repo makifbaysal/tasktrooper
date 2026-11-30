@@ -438,6 +438,14 @@ grounding, verify gate, commit/PR, column advance).
   `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN` and the proxy variables.
   `ANTHROPIC_API_KEY` is deliberately **not** forwarded: it would hand a child a
   secret it was never given and move the session onto metered billing.
+- **No GitHub login in agent work** (`childenv.Agent`, every CLI and `run_terminal`): the
+  child carries `TASKTROOPER_AGENT_RUN=1`, and a TaskTrooper server that finds it in its own
+  environment never creates a GitHub repository (`vcs/git.EnsureRepoWithRemote` keeps the
+  folder local). Board runs of every role but the release engineer also carry
+  `TT_NO_GITHUB_LOGIN=1`: `GH_TOKEN`/`GITHUB_TOKEN` are dropped and `GH_CONFIG_DIR` points
+  nowhere, so `gh` has no login. Local previews, verify stages and coverage always run that
+  way. `git` still reads private repositories. `desktop/runner/agent_env.go` is the same
+  rule for sessions started there.
 
 ## Antigravity executor (`antigravity`)
 

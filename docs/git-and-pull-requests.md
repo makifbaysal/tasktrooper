@@ -105,6 +105,12 @@ address is the simplest choice, since it needs no domain verification. Until
 TaskTrooper co-author, just without a profile link or a place in the
 repository's contributors graph.
 
+Agents and the app they test do not work with your GitHub login. A local
+preview, a check or an agent's terminal finds no signed-in `gh` (the release
+engineer, who edits releases, is the exception), and a TaskTrooper started that
+way never creates a GitHub repository: what it creates stays a local folder.
+Your own app still creates repositories when you ask it to.
+
 Task PRs are opened **ready for review**, not as drafts — GitHub refuses to
 merge a draft PR, so nothing here creates one that would first need to be
 un-drafted. `committed: false` is a normal, non-error result: either the
