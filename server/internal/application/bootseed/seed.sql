@@ -91,7 +91,7 @@ ON CONFLICT DO NOTHING;
 -- is whether a key has been supplied.
 INSERT INTO llm_provider_configs (provider_type, base_url, default_model) VALUES
     ('local',     'http://127.0.0.1:1234/v1',                                  ''),
-    ('openai',    'https://api.openai.com/v1',                                 'gpt-4o'),
+    ('openai',    'https://api.openai.com/v1',                                 'gpt-6-luna'),
     ('anthropic', 'https://api.anthropic.com/v1',                              'claude-sonnet-4-6'),
     ('gemini',    'https://generativelanguage.googleapis.com/v1beta/openai/',  'gemini-2.0-flash'),
     ('groq',      'https://api.groq.com/openai/v1',                            'llama-3.3-70b-versatile')

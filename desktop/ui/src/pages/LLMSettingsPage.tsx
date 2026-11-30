@@ -74,7 +74,7 @@ type EndpointPreset = {
 const ENDPOINT_PRESETS: EndpointPreset[] = [
   { id: "lmstudio", labelKey: "settingsPages.llm.presetLmStudio", name: "LM Studio", base_url: "http://127.0.0.1:1234/v1", model: "" },
   { id: "ollama", labelKey: "settingsPages.llm.presetOllama", name: "Ollama", base_url: "http://127.0.0.1:11434/v1", model: "" },
-  { id: "openai", labelKey: "settingsPages.llm.presetOpenAI", name: "OpenAI", base_url: "https://api.openai.com/v1", model: "gpt-4o", requiresKey: true },
+  { id: "openai", labelKey: "settingsPages.llm.presetOpenAI", name: "OpenAI", base_url: "https://api.openai.com/v1", model: "gpt-6-luna", requiresKey: true },
   { id: "groq", labelKey: "settingsPages.llm.presetGroq", name: "Groq", base_url: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", requiresKey: true },
   { id: "openrouter", labelKey: "settingsPages.llm.presetOpenRouter", name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", model: "", requiresKey: true },
   { id: "gemini-openai", labelKey: "settingsPages.llm.presetGeminiOpenAI", name: "Gemini OpenAI", base_url: "https://generativelanguage.googleapis.com/v1beta/openai/", model: "gemini-2.5-flash", requiresKey: true },

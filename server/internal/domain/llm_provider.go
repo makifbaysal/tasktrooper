@@ -162,7 +162,7 @@ func AllLLMProviderDefinitions() []LLMProviderDefinition {
 			Label:                 "OpenAI (GPT)",
 			Description:           "GPT models via the OpenAI API",
 			DefaultBaseURL:        "https://api.openai.com/v1",
-			DefaultModel:          "gpt-4o",
+			DefaultModel:          "gpt-6-luna",
 			DefaultTimeoutSeconds: 120,
 			RequiresAPIKey:        true,
 			BaseURLRequired:       true,

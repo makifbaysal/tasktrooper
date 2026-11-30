@@ -226,6 +226,7 @@ window − output cap − tool schemas, and lands at the summarize threshold.
 | Claude 3.5 Sonnet/Haiku | 200,000 | 8,192 | 8,192 |
 | Claude 3 Opus/Sonnet/Haiku | 200,000 | 4,096 | 4,096 |
 | Other `claude-*` | 200,000 | 16,384 | 32,000 |
+| `gpt-6*` | 1,050,000 | 16,384 | 128,000 |
 | `gpt-5*` | 400,000 | 16,384 | 128,000 |
 | `gpt-4.1*` | 1,047,576 | 16,384 | 32,768 |
 | `gpt-4o*` | 128,000 | 16,384 | 16,384 |

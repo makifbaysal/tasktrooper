@@ -36,6 +36,7 @@ func (s *LimitsSuite) TestLimitsForKnownModels() {
 		{"openrouter dotted claude", domain.LLMProviderOpenAI, "anthropic/claude-sonnet-4.5", 200_000, 16_384, 64_000},
 		{"gpt-4o", domain.LLMProviderOpenAI, "gpt-4o", 128_000, 16_384, 16_384},
 		{"gpt-4.1 mini", domain.LLMProviderOpenAI, "gpt-4.1-mini", 1_047_576, 16_384, 32_768},
+		{"gpt-6", domain.LLMProviderOpenAI, "gpt-6-luna", 1_050_000, 16_384, 128_000},
 		{"gpt-5", domain.LLMProviderOpenAI, "gpt-5-mini", 400_000, 16_384, 128_000},
 		{"o3", domain.LLMProviderOpenAI, "o3-mini", 200_000, 16_384, 100_000},
 		{"gemini 2.5 flash", domain.LLMProviderGemini, "gemini-2.5-flash", 1_048_576, 16_384, 65_536},
