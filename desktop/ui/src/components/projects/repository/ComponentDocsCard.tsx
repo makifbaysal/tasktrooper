@@ -1,5 +1,5 @@
 import { ExternalLink, GitPullRequest, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, type Component, type RepoDocKind, type RepoDocsTaskStatus, type RepositoryDocs } from "@/api";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import { useI18n } from "@/hooks/useI18n";
+import { usePolling } from "@/hooks/usePolling";
 
 // Mirrors domain.DefaultRepoDocPath — shown as a placeholder and used when a
 // generation is requested with no path typed in.
@@ -49,7 +50,6 @@ export function ComponentDocsCard({ repositoryId, component, onReload }: Compone
   const [task, setTask] = useState<RepoDocsTaskStatus | null>(null);
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
-  const pollTimer = useRef<number | null>(null);
 
   useEffect(() => {
     setDocs(component.docs ?? {});
@@ -69,13 +69,8 @@ export function ComponentDocsCard({ repositoryId, component, onReload }: Compone
     void loadTask();
   }, [loadTask]);
 
-  useEffect(() => {
-    if (!task || task.pr_url || task.merged || TERMINAL_TASK_COLUMNS.has(task.column)) return;
-    pollTimer.current = window.setTimeout(() => void loadTask(), DOCS_TASK_POLL_MS);
-    return () => {
-      if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
-    };
-  }, [task, loadTask]);
+  const pending = !!task && !task.pr_url && !task.merged && !TERMINAL_TASK_COLUMNS.has(task.column);
+  usePolling(loadTask, DOCS_TASK_POLL_MS, pending, { leading: false });
 
   const persist = useCallback((next: RepositoryDocs) => api.updateComponent(component.id, { docs: next }), [component.id]);
 

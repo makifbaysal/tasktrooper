@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/hooks/useI18n";
+import { usePolling } from "@/hooks/usePolling";
 import { formatLiveElapsed } from "@/lib/elapsed";
 import { cn } from "@/lib/utils";
 
@@ -190,18 +191,10 @@ export function SmokeChecksEditor({ checks, onChange, componentId, baseUrl }: Sm
     setJob(fresh);
   };
 
-  useEffect(() => {
-    if (!job || job.status !== "running") return;
-    const jobId = job.job_id;
-    const id = window.setInterval(() => {
-      api
-        .getSmokeGeneration(jobId)
-        .then(handleGenerationUpdate)
-        .catch(() => setJob(null));
-    }, GENERATION_POLL_MS);
-    return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job?.job_id, job?.status]);
+  const pollGeneration = () => {
+    if (job) return api.getSmokeGeneration(job.job_id).then(handleGenerationUpdate, () => setJob(null));
+  };
+  usePolling(pollGeneration, GENERATION_POLL_MS, job?.status === "running", { leading: false });
 
   useEffect(() => {
     return () => {
