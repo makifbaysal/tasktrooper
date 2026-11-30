@@ -11,6 +11,7 @@ export const whatsNew = {
   v0_3_22: {
     title: "Zuverlässigere Codesuche und ein aktualisiertes Fundament",
     items: {
+      repoBounds: "Das Lesen von Code, das Entpacken von Archiven und Aufgaben-Checkouts bleiben in ihrem eigenen Ordner. Eine Datei, die aus ihrem Repository hinausverweist, wird nicht mehr indexiert.",
       modelChange: "Ein Wechsel des Embedding-Modells kann auf halbem Weg abbrechen, ohne dass ein Suchindex aus zwei Modellen zurückbleibt.",
     },
   },

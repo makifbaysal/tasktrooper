@@ -11,6 +11,7 @@ export const whatsNew = {
   v0_3_22: {
     title: "Daha sağlam kod araması ve güncellenmiş altyapı",
     items: {
+      repoBounds: "Kod okuma, arşiv açma ve görev kopyaları kendi klasörünün içinde kalır. Deposunun dışına bağlanan bir dosya artık indekslenmez.",
       modelChange: "Embedding modelini değiştirme işlemi yarıda kalsa bile arama indeksinde iki model karışmaz.",
     },
   },

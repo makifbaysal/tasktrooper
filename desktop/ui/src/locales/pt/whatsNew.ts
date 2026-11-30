@@ -11,6 +11,7 @@ export const whatsNew = {
   v0_3_22: {
     title: "Busca de código mais confiável e uma base atualizada",
     items: {
+      repoBounds: "A leitura de código, a extração de arquivos compactados e as cópias de trabalho das tarefas ficam dentro da própria pasta. Um arquivo que aponta para fora do repositório não é mais indexado.",
       modelChange: "Uma troca do modelo de embeddings pode parar no meio sem deixar um índice de busca que mistura dois modelos.",
     },
   },

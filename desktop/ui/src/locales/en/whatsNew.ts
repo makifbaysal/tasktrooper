@@ -13,6 +13,7 @@ export const whatsNew = {
   v0_3_22: {
     title: "Steadier code search and an updated foundation",
     items: {
+      repoBounds: "Reading code, unpacking archives and task checkouts stay inside their own folder. A file that links out of its repository is no longer indexed.",
       modelChange: "Changing the embedding model can stop halfway without leaving a search index that mixes two models.",
     },
   },

@@ -11,6 +11,7 @@ export const whatsNew = {
   v0_3_22: {
     title: "Une recherche de code plus fiable et des fondations à jour",
     items: {
+      repoBounds: "La lecture du code, l'extraction des archives et les copies de travail des tâches restent dans leur dossier. Un fichier qui pointe hors de son dépôt n'est plus indexé.",
       modelChange: "Un changement de modèle d'embedding peut s'arrêter à mi-chemin sans laisser un index de recherche qui mélange deux modèles.",
     },
   },
