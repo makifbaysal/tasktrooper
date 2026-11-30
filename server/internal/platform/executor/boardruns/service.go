@@ -34,6 +34,7 @@ const (
 
 type Config struct {
 	DataDir  string
+	CloudURL string
 	Runner   *runner.Client
 	Settings domain.Config
 	LLM      port.LLMClient
@@ -87,7 +88,7 @@ func New(cfg Config) (*Service, error) {
 	}
 	life, end := context.WithCancel(context.Background())
 	return &Service{
-		cfg: cfg, cloud: newCloud(), held: held, copies: kept, life: life, end: end,
+		cfg: cfg, cloud: newCloud(cfg.CloudURL), held: held, copies: kept, life: life, end: end,
 		runs: map[string]*localRun{}, byToken: map[string]*session{}, byTask: map[uuid.UUID]*localRun{}, limit: -1, wake: make(chan struct{}),
 	}, nil
 }
@@ -100,7 +101,9 @@ func (s *Service) Start() {
 	}
 	s.copies.expire()
 	for _, run := range runs {
-		s.begin(run)
+		if s.cloud.offered(run.Offer) { // another pairing's stays until it is back
+			s.begin(run)
+		}
 	}
 }
 
@@ -119,6 +122,9 @@ func (s *Service) Shutdown(ctx context.Context) {
 func (s *Service) Offer(o localrun.Offer) error {
 	if err := validOffer(o); err != nil {
 		return err
+	}
+	if !s.cloud.offered(o) {
+		return errors.New("base_url is not the server this computer is paired with")
 	}
 	if s.life.Err() != nil {
 		return localrun.ErrNotNow

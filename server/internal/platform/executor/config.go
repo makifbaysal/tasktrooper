@@ -30,9 +30,12 @@ const maxConfigLine = 1 << 20
 // provider keys, so it is never logged, and String keeps a stray %v from
 // printing them.
 type Config struct {
-	Listen            string `json:"listen"`
-	Token             string `json:"token"`
-	DataDir           string `json:"data_dir"`
+	Listen  string `json:"listen"`
+	Token   string `json:"token"`
+	DataDir string `json:"data_dir"`
+	// CloudURL is the control plane this computer is paired with; board runs
+	// are taken from it and reported to it alone. Empty serves none.
+	CloudURL          string `json:"cloud_url,omitempty"`
 	WorkspaceRoot     string `json:"workspace_root"`
 	EmbeddingsBaseURL string `json:"embeddings_base_url"`
 	// EmbeddingsSource names the engine behind EmbeddingsBaseURL in the index

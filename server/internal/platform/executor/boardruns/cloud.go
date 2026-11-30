@@ -57,12 +57,16 @@ func refusalCode(err error) string {
 
 // cloud speaks to the one place a run was offered from, with that run's token.
 type cloud struct {
+	// base is the paired server's origin: every call goes there, whatever an
+	// offer says.
+	base string
 	http *http.Client
 	wait func(ctx context.Context, d time.Duration) error
 }
 
-func newCloud() *cloud {
+func newCloud(address string) *cloud {
 	return &cloud{
+		base: originOf(address),
 		http: &http.Client{
 			Timeout: callTimeout,
 			// The token goes where the offer said and nowhere else.
@@ -99,6 +103,22 @@ func sleep(ctx context.Context, d time.Duration) error {
 		return ctx.Err()
 	}
 }
+
+// originOf is an address's scheme, host and port; "" when it is none.
+func originOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"https": "443", "http": "80"}[u.Scheme]
+	}
+	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+}
+
+// offered reports whether an offer is the paired server's.
+func (c *cloud) offered(o localrun.Offer) bool { return c.base != "" && originOf(o.BaseURL) == c.base }
 
 // validOffer accepts an offer whose address is the cloud's: https, or a
 // development server on this computer.
@@ -139,7 +159,7 @@ func (c *cloud) post(ctx context.Context, o localrun.Offer, op string, body, out
 		return &refusal{status: http.StatusRequestEntityTooLarge, code: localrun.CodeBad, message: "that is more than one call can carry"}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		strings.TrimRight(o.BaseURL, "/")+"/api/local-runs/"+op+"?t="+url.QueryEscape(o.TenantID), bytes.NewReader(raw))
+		c.base+"/api/local-runs/"+op+"?t="+url.QueryEscape(o.TenantID), bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}

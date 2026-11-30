@@ -299,6 +299,7 @@ func startFakeExecutor(t *testing.T, mode string, timings executorTimings) *exec
 		executorBin:              bin,
 		executorDataDir:          filepath.Join(t.TempDir(), "executor"),
 		executorPostgresCacheDir: filepath.Join(t.TempDir(), "postgres-bin"),
+		runnerURL:                "https://app.example.com" + runnerPath,
 		providers: []providerConfig{
 			{ID: "openai-main", Type: "openai", APIKey: fakeProviderKey, Models: []string{"gpt-4.1"}},
 			{ID: "local", Type: "openai", BaseURL: "http://127.0.0.1:1234/v1"},
@@ -390,6 +391,9 @@ func TestTheExecutorConfigLineCarriesDataDirAndTheSharedPostgresCache(t *testing
 	}
 	if got.DataDir == "" {
 		t.Error("data_dir is empty; the executor has no index without it")
+	}
+	if got.CloudURL != "https://app.example.com" {
+		t.Fatalf("cloud_url = %q", got.CloudURL)
 	}
 	if got.PostgresCacheDir != h.cfg.executorPostgresCacheDir {
 		t.Errorf("postgres_cache_dir = %q, want the runner's own %q", got.PostgresCacheDir, h.cfg.executorPostgresCacheDir)

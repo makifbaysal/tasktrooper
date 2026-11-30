@@ -54,6 +54,25 @@ func TestOfferAddresses(t *testing.T) {
 	require.Error(t, validOffer(local))
 }
 
+func TestRunsAreThePairedServersAlone(t *testing.T) {
+	s, f, run := cloudService(t, func(string, string, int) (string, any) { return "ok", struct{}{} })
+	foreign := run("t").held
+	foreign.Offer.BaseURL = "https://app.example.com"
+	require.ErrorContains(t, s.Offer(foreign.Offer), "paired")
+	require.NoError(t, s.held.save(foreign))
+	s.Start()
+	require.Empty(t, s.runs)
+	require.Len(t, s.held.load(), 1, "it is there again with its server")
+	require.NoError(t, s.cloud.post(context.Background(), foreign.Offer, "finish", nil, nil))
+	require.Equal(t, 1, f.count("finish"), "no call leaves the paired server")
+	none, err := New(Config{DataDir: t.TempDir()})
+	require.NoError(t, err)
+	require.Error(t, none.Offer(run("t").held.Offer))
+	for a, b := range map[string]string{"https://App.example.com/x": "https://app.example.com:443", "http://127.0.0.1": "http://127.0.0.1:80/"} {
+		require.Equal(t, originOf(a), originOf(b))
+	}
+}
+
 func TestReadsAreKeyedByMeaning(t *testing.T) {
 	canon := func(name, args string) string { return localrun.Canonical(name, args, "task-id", "T-1", "repo-id") }
 	for _, args := range []string{`{}`, `{"task_id":"task-id"}`, `{"task_id":"t-1"}`, `{"task_id":""}`, `{"task_id":null}`} {

@@ -99,9 +99,11 @@ type providerConfig struct {
 // executorConfig is the one JSON line the executor reads on stdin. stdin then
 // stays open, and its closing is the executor's shutdown request.
 type executorConfig struct {
-	Listen            string           `json:"listen"`
-	Token             string           `json:"token"`
-	DataDir           string           `json:"data_dir"`
+	Listen  string `json:"listen"`
+	Token   string `json:"token"`
+	DataDir string `json:"data_dir"`
+	// CloudURL is the control plane board runs are taken from and reported to.
+	CloudURL          string           `json:"cloud_url,omitempty"`
 	WorkspaceRoot     string           `json:"workspace_root"`
 	EmbeddingsBaseURL string           `json:"embeddings_base_url,omitempty"`
 	PostgresCacheDir  string           `json:"postgres_cache_dir,omitempty"`
@@ -292,6 +294,7 @@ type executorSupervisor struct {
 	workspace        string
 	providers        []providerConfig
 	mcpServers       []mcpServerConfig
+	cloudURL         string
 	embeddings       func() string
 	t                executorTimings
 	client           *http.Client
@@ -341,6 +344,7 @@ func newExecutorSupervisor(cfg config, embeddings func() string, t executorTimin
 		workspace:        cfg.workspaceDir,
 		providers:        cfg.providers,
 		mcpServers:       cfg.mcpServers,
+		cloudURL:         cfg.runnerURL,
 		embeddings:       embeddings,
 		t:                t,
 		client:           loopbackClient(),
@@ -500,6 +504,7 @@ func (e *executorSupervisor) spawn() (*executorProcess, error) {
 		Listen:            "127.0.0.1:0",
 		Token:             token,
 		DataDir:           e.dataDir,
+		CloudURL:          strings.TrimSuffix(e.cloudURL, runnerPath),
 		WorkspaceRoot:     e.workspace,
 		EmbeddingsBaseURL: e.embeddings(),
 		PostgresCacheDir:  e.postgresCacheDir,

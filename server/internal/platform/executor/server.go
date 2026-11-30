@@ -112,12 +112,12 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 	// so no data_dir means none.
 	var loopback *runner.Loopback
 	var board *boardruns.Service
-	if cfg.DataDir != "" {
+	if cfg.DataDir != "" && cfg.CloudURL != "" {
 		loopback = runner.NewLoopback()
 		client := runner.NewLocal(loopback)
 		client.SetRunLedger(boardruns.Ledger{})
 		board, err = boardruns.New(boardruns.Config{
-			DataDir: cfg.DataDir, Runner: client, Settings: *appCfg, LLM: llmClient,
+			DataDir: cfg.DataDir, CloudURL: cfg.CloudURL, Runner: client, Settings: *appCfg, LLM: llmClient,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("board runs: %w", err)

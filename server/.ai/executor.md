@@ -34,7 +34,7 @@ local edition (`cmd/agent-server`) does not use it and is unchanged.
 3. A config the executor refuses exits with status 2 before it listens.
 
 ```json
-{"listen":"127.0.0.1:0","token":"<≥16 chars>","data_dir":"/…/executor",
+{"listen":"127.0.0.1:0","token":"<≥16 chars>","data_dir":"/…/executor","cloud_url":"https://…",
  "workspace_root":"/…/workspaces","embeddings_base_url":"http://127.0.0.1:…/v1",
  "embeddings_source":"onnx-int8","postgres_cache_dir":"/…/postgres-bin",
  "providers":[{"id":"anthropic","type":"anthropic","base_url":"","api_key":"sk-…","models":["claude-sonnet-4-5"]},
@@ -47,6 +47,8 @@ local edition (`cmd/agent-server`) does not use it and is unchanged.
 - `token` is the bearer every route requires.
 - `workspace_root` is the root the runner clones into (`repos/<repo>/task-<id>`).
   It is created if it is missing. `data_dir` is optional and is created too.
+- `cloud_url` is the control plane this computer is paired with. Board runs are
+  taken from its origin and reported to it alone; without it there are none.
 - `providers[].type` is one of `anthropic`, `openai`, `groq`, `gemini`,
   `local`, or `openai_compatible` (aliases `endpoint` and `custom`).
   `openai_compatible` needs a `base_url`. Agent CLI types (`claude_code`, …)

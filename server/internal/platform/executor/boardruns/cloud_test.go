@@ -88,7 +88,7 @@ func cloudService(t *testing.T, next func(op, token string, n int) (string, any)
 	f := &fakeCloud{next: next}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	s, err := New(Config{DataDir: t.TempDir()})
+	s, err := New(Config{DataDir: t.TempDir(), CloudURL: srv.URL})
 	require.NoError(t, err)
 	s.cloud.wait = func(ctx context.Context, _ time.Duration) error { return sleep(ctx, time.Millisecond) }
 	return s, f, func(token string) *localRun {

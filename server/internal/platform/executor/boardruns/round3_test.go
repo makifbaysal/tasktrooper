@@ -21,7 +21,7 @@ func TestWhatARunWaitsForIsAskedForAgainWhenTheBoardSpeaksOfIt(t *testing.T) {
 		}
 		return "ok", struct{}{}
 	})
-	s, err := New(Config{DataDir: t.TempDir()})
+	s, err := New(Config{DataDir: t.TempDir(), CloudURL: run("t").held.Offer.BaseURL})
 	require.NoError(t, err)
 	r := run("t")
 	r.heard = make(chan struct{}, 1)
