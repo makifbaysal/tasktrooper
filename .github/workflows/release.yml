@@ -70,7 +70,6 @@ jobs:
         working-directory: desktop
     env:
       CGO_ENABLED: "1"
-      PUBLISH: ${{ github.ref_type == 'tag' && 'always' || 'never' }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,9 +146,16 @@ jobs:
           for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
             [ -n "${!name:-}" ] || unset "$name"
           done
-          npx electron-builder --mac --publish "$PUBLISH" \
+          npx electron-builder --mac --publish never \
             -c.publish.provider=github -c.publish.owner=makifbaysal -c.publish.repo=tasktrooper \
             -c.publish.releaseType=release ${IDENTITY:+"$IDENTITY"}
+
+      # electron-builder does not put the minimum macOS in the update feed, and
+      # an installed app on an older Mac reads only that to decide whether to
+      # take the update. It is written before anything is published: a feed that
+      # was up without it, even for a minute, would be acted on.
+      - name: Put the minimum macOS in the update feed
+        run: node scripts/mac-update-feed.mjs release/latest-mac.yml
 
       # electron-builder reporting success is not evidence: the failure that
       # matters is an app refused on a user's Mac because one Mach-O in
@@ -160,6 +166,9 @@ jobs:
           app="release/mac-universal/TaskTrooper.app"
           [ -d "$app" ] || { echo "::error::$app was not produced"; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$app"
+          node scripts/mac-update-feed.mjs --check release/latest-mac.yml
+          plist="$app/Contents/Info.plist"
+          [ "$(plutil -extract LSMinimumSystemVersion raw "$plist")" = "13.0" ] || { echo "::error::Info.plist does not require macOS 13"; exit 1; }
           for f in Contents/Resources/bin/agent-server Contents/Resources/bin/tt-speech Contents/Resources/web/index.html Contents/Resources/embedder/index.cjs Contents/Resources/embedder/voice/ema_sound.onnx Contents/Resources/embedder/voice/tiny-voca-js.gguf Contents/Resources/embedder/voice/LICENSE-cmudict.txt Contents/Resources/embedder/voice/NOTICE.txt; do
             [ -e "$app/$f" ] || { echo "::error title=Missing from the bundle::$f"; exit 1; }
           done
@@ -168,13 +177,27 @@ jobs:
             xcrun stapler validate "$app"
             spctl --assess -t exec -vv "$app"
           fi
+          ls release/latest-mac.yml release/*-universal.dmg release/*-universal.dmg.blockmap release/*-universal-mac.zip release/*-universal-mac.zip.blockmap
           echo "macOS: $(find release -maxdepth 1 \( -name '*.dmg' -o -name '*.zip' \) -print | sed 's#.*/##' | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+
+      # The feed goes last: an app that reads it must find the zip it names.
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber \
+            release/*-universal.dmg release/*-universal.dmg.blockmap \
+            release/*-universal-mac.zip release/*-universal-mac.zip.blockmap
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber release/latest-mac.yml
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref_type != 'tag'
         with:
           name: macos
           path: |
+            desktop/release/latest-mac.yml
             desktop/release/*.dmg
             desktop/release/*.zip
 
