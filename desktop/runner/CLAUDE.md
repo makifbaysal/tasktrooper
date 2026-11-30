@@ -90,6 +90,11 @@ mcp_surface.go   a CLI run's local tool surface: the executor's mcp.open before
                  after, and the fallback to the cloud's URL
 workspace.go     workspace.prepare and workspace.ensure — clone or fetch, and
                  the git argv gates
+folder_lock.go   one checkout's git work at a time: prepare and commit_push,
+                 keyed by the folder itself; held for the git alone, never for a
+                 session, a verification or a build
+clone.go         a clone is made beside its place and moved there whole; what a
+                 failed or killed one left, and the move Windows refuses for a while
 toolchain.go     toolchain.detect — the pin files, and what they translate into
 embeddings.go    embeddings.create — the local embedding engine's proxy, model
                  pinned, not_ready when this Mac has none configured
