@@ -588,6 +588,11 @@ on somebody's Mac was silently losing things a run in the cloud had.
   be true while this was one. Values are appended last, so os/exec's
   last-occurrence-wins makes the caller's value beat an inherited one
   deterministically.
+- **A run whose `tools` name no native tool is closed off** (session_limited.go):
+  no setting source, no slash command, path rules that deny every file, an empty
+  directory of its own and a scrubbed environment. In any run that is not
+  `bypassPermissions` an @ in the prompt is made inert, because the CLI attaches
+  the files a prompt names without asking for permission.
 - **`--setting-sources project,local` is passed on EVERY run and is not a
   parameter.** With the flag left off, the CLI's default also loads the user's
   own `~/.claude`, so a `SessionStart` hook or a plugin somebody installed for
