@@ -11,12 +11,12 @@ import (
 // gitQueryTimeout covers the few commands of one query together.
 const gitQueryTimeout = 3 * time.Minute
 
-// Without it, status refreshes the index under index.lock and can make the
+// Without it, a query may refresh the index under index.lock and can make the
 // pull that runs beside an index pass fail.
 const noOptionalLocks = "--no-optional-locks"
 
-// core.fsmonitor may name a program, and status starts whatever a checkout's
-// own config names. -c also reaches the submodules status walks into.
+// core.fsmonitor may name a program, and git would start whatever a checkout's
+// own config names.
 const noFSMonitor = "core.fsmonitor=false"
 
 // gitLocationEnv point git at a repository, index or diff program other than
@@ -33,7 +33,7 @@ type gitTreeState struct {
 }
 
 // readGitTreeState is unavailable unless root is the top level of a work tree:
-// porcelain and diff paths are relative to the top level and would not match
+// index and diff paths are relative to the top level and would not match
 // the walker's root-relative paths otherwise.
 func readGitTreeState(ctx context.Context, root string) (gitTreeState, bool) {
 	ctx, cancel := context.WithTimeout(ctx, gitQueryTimeout)
@@ -46,15 +46,12 @@ func readGitTreeState(ctx context.Context, root string) (gitTreeState, bool) {
 	if err != nil {
 		return gitTreeState{}, false
 	}
-	status, err := OutputIn(root, exec.CommandContext(ctx, "git", noOptionalLocks, "-c", noFSMonitor, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"))
+	sha := strings.TrimSpace(string(head))
+	dirty, err := worktreeChanges(ctx, root, sha)
 	if err != nil {
 		return gitTreeState{}, false
 	}
-	dirty, ok := parsePorcelainZ(status)
-	if !ok {
-		return gitTreeState{}, false
-	}
-	return gitTreeState{head: strings.TrimSpace(string(head)), dirty: dirty}, true
+	return gitTreeState{head: sha, dirty: dirty}, true
 }
 
 // gitSuspects lists the paths whose bytes may differ from what they were at
@@ -99,41 +96,17 @@ func gitSuspects(ctx context.Context, root, since string, state gitTreeState, pa
 
 // OutputIn starts git in root rather than naming root in its arguments, so a
 // query is a fixed command, and lets nothing in this process's environment
-// point it elsewhere.
+// point it elsewhere. No query needs the network: a
+// missing object of a partial clone is an error, not a fetch with the transport
+// the checkout configured.
 func OutputIn(root string, cmd *exec.Cmd) ([]byte, error) {
 	cmd.Dir = root
 	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		return gitLocationEnv[strings.ToUpper(name)]
 	})
+	cmd.Env = append(cmd.Env, "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none")
 	return cmd.Output()
-}
-
-// parsePorcelainZ reads `git status --porcelain -z`. --no-renames should keep
-// rename and copy entries out, but if one appears its source path follows as
-// its own NUL field and is dirty too.
-func parsePorcelainZ(out []byte) ([]string, bool) {
-	fields := splitNulFields(out)
-	paths := make([]string, 0, len(fields))
-	for i := 0; i < len(fields); i++ {
-		entry := fields[i]
-		if len(entry) < 4 || entry[2] != ' ' {
-			return nil, false
-		}
-		paths = append(paths, entry[3:])
-		if isRenameOrCopy(entry[0]) || isRenameOrCopy(entry[1]) {
-			i++
-			if i >= len(fields) {
-				return nil, false
-			}
-			paths = append(paths, fields[i])
-		}
-	}
-	return paths, true
-}
-
-func isRenameOrCopy(code byte) bool {
-	return code == 'R' || code == 'C'
 }
 
 // parseLsFilesZ reads `git ls-files -z -s -v` and keeps the paths git can vouch

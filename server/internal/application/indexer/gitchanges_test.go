@@ -140,31 +140,6 @@ func TestGitChangesSuite(t *testing.T) {
 	suite.Run(t, new(GitChangesSuite))
 }
 
-func TestParsePorcelainZ(t *testing.T) {
-	tests := []struct {
-		name string
-		out  string
-		want []string
-		ok   bool
-	}{
-		{name: "clean", out: "", want: nil, ok: true},
-		{name: "modified, staged and untracked", out: " M a.go\x00M  b.go\x00?? c d.go\x00", want: []string{"a.go", "b.go", "c d.go"}, ok: true},
-		{name: "rename carries its source", out: "R  new.go\x00old.go\x00 M x.go\x00", want: []string{"new.go", "old.go", "x.go"}, ok: true},
-		{name: "copy carries its source", out: " C copy.go\x00orig.go\x00", want: []string{"copy.go", "orig.go"}, ok: true},
-		{name: "rename without its source", out: "R  new.go\x00", ok: false},
-		{name: "malformed entry", out: "M\x00", ok: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, ok := parsePorcelainZ([]byte(tt.out))
-			require.Equal(t, tt.ok, ok)
-			if tt.ok {
-				assert.ElementsMatch(t, tt.want, got)
-			}
-		})
-	}
-}
-
 func TestParseLsFilesZ(t *testing.T) {
 	const object = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
 	tests := []struct {
