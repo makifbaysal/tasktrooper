@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ReviewHistory } from "@/api";
+import { usePolling } from "@/hooks/usePolling";
 
 const REFRESH_MS = 20_000;
 
@@ -28,11 +29,10 @@ export function useReviewHistory(repositoryId: string | undefined, taskId: strin
   }, [taskId]);
 
   useEffect(() => {
-    if (!active || !taskId) return;
-    void reload();
-    const timer = window.setInterval(() => void reload(), REFRESH_MS);
-    return () => window.clearInterval(timer);
+    if (active && taskId) void reload();
   }, [active, taskId, column, reload]);
+
+  usePolling(reload, REFRESH_MS, active && !!taskId, { leading: false });
 
   return { history, reload };
 }
