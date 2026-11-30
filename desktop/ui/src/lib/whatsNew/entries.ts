@@ -24,6 +24,12 @@ export type WhatsNewRecord = WhatsNewEntry | WhatsNewSkip;
 
 export const WHATS_NEW: readonly WhatsNewRecord[] = [
   {
+    version: "0.3.22",
+    items: [
+      "modelChange",
+    ],
+  },
+  {
     version: "0.3.21",
     items: ["englishVoice", "chatFixes", "testRepos", "safeSessions", "teamRuns", "simulators"],
   },

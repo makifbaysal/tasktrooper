@@ -10,6 +10,12 @@ export const whatsNew = {
     help: "See what changed in the latest version of TaskTrooper.",
     open: "Show what's new",
   },
+  v0_3_22: {
+    title: "Steadier code search and an updated foundation",
+    items: {
+      modelChange: "Changing the embedding model can stop halfway without leaving a search index that mixes two models.",
+    },
+  },
   v0_3_21: {
     title: "A new English voice, steadier chats and team runs on your own computer",
     items: {

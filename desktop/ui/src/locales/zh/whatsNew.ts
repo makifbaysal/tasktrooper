@@ -8,6 +8,12 @@ export const whatsNew = {
     help: "查看 TaskTrooper 最新版本的更新内容。",
     open: "显示新功能",
   },
+  v0_3_22: {
+    title: "更可靠的代码搜索和更新的底层组件",
+    items: {
+      modelChange: "更换嵌入模型时即使中途停止，也不会留下混合两个模型的搜索索引。",
+    },
+  },
   v0_3_21: {
     title: "全新英语语音、更稳定的聊天，以及在自己电脑上的团队运行",
     items: {

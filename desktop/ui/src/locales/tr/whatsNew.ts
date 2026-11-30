@@ -8,6 +8,12 @@ export const whatsNew = {
     help: "TaskTrooper'ın son sürümünde nelerin değiştiğini gör.",
     open: "Yenilikleri göster",
   },
+  v0_3_22: {
+    title: "Daha sağlam kod araması ve güncellenmiş altyapı",
+    items: {
+      modelChange: "Embedding modelini değiştirme işlemi yarıda kalsa bile arama indeksinde iki model karışmaz.",
+    },
+  },
   v0_3_21: {
     title: "Yeni bir İngilizce ses, daha sağlam sohbetler ve kendi bilgisayarında ekip çalıştırmaları",
     items: {

@@ -8,6 +8,12 @@ export const whatsNew = {
     help: "Découvrez ce qui a changé dans la dernière version de TaskTrooper.",
     open: "Afficher les nouveautés",
   },
+  v0_3_22: {
+    title: "Une recherche de code plus fiable et des fondations à jour",
+    items: {
+      modelChange: "Un changement de modèle d'embedding peut s'arrêter à mi-chemin sans laisser un index de recherche qui mélange deux modèles.",
+    },
+  },
   v0_3_21: {
     title: "Une nouvelle voix anglaise, des chats plus stables et des exécutions d'équipe sur votre propre ordinateur",
     items: {
