@@ -153,10 +153,12 @@ func (d *devices) look(ctx context.Context) int {
 	}
 	if inv.Capabilities.Android.Available {
 		for _, emu := range inv.AndroidRunning {
-			there[emu.Serial] = emu.Serial
-			if emu.AVD != "" {
-				there[emu.Serial] = "avd:" + emu.AVD
+			if emu.AVD == "" {
+				// A serial alone is whichever emulator is on that port.
+				there[emu.Serial] = ""
+				continue
 			}
+			there[emu.Serial] = "avd:" + emu.AVD
 			next = append(next, mobile.Config{HubURL: localHub, Kind: domain.DeviceKindAndroidEmulator, DeviceUDID: emu.Serial})
 		}
 	} else {
@@ -269,12 +271,11 @@ const (
 	releaseDeviceTool = "mobile_release_device"
 )
 
-// promptApps are what a permission or install prompt is of. Not systemui: the
+// promptApps are what a permission prompt is of. Not systemui: the
 // notification shade is the person's. iOS's is the home screen too, so there an
 // alert must be up.
 var promptApps = []string{
 	springboard, "com.android.permissioncontroller", "com.google.android.permissioncontroller",
-	"com.android.packageinstaller", "com.google.android.packageinstaller",
 }
 
 const springboard = "com.apple.springboard"

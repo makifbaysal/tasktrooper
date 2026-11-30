@@ -17,7 +17,7 @@ export function devicesConsentDialog(): MessageBoxOptions {
     detail: [
       "Agents working on tasks assigned to you can then take a running simulator or emulator nobody uses, install the task's app, and tap, type and take screenshots in it. The screenshots can be attached to the task.",
       "",
-      "An app an agent installed there is emptied before another company's agents use that device. Apps that were already there are never emptied, and their device is not given to another company. A phone you plug in is never used.",
+      "A device with an app one company's agents opened is not given to another company's agents while that app is on it. A phone you plug in is never used.",
       "",
       "You can turn this off again in Settings at any time.",
     ].join("\n"),

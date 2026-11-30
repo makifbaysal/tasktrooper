@@ -368,7 +368,7 @@ var (
 		"/appium/device/install_app":   {"appPath": download},
 		"/appium/device/activate_app":  {"appId": named(driveApp)},
 		"/appium/device/app_installed": {"appId": named(driveApp), "bundleId": named(driveApp)},
-		"/execute/sync":                {"script": one("mobile: activeAppInfo", "mobile: getCurrentPackage", "mobile: clearApp"), "args": appArgs},
+		"/execute/sync":                {"script": one("mobile: activeAppInfo", "mobile: getCurrentPackage"), "args": appArgs},
 	}
 	driveCaps = map[string]driveField{
 		"platformName":                one("iOS", "Android"),

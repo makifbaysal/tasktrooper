@@ -10,7 +10,7 @@ var mobileLocalSessionsUnknownKey = Define[struct{}]("guard.mobile_local_session
 var mobileLocalFrontUnknownKey = Define[struct{}]("guard.mobile_local_front_unknown", struct{}{})
 var mobileLocalSystemPromptKey = Define[struct{}]("guard.mobile_local_system_prompt", struct{}{})
 var mobileLocalDeviceSharedKey = Define[struct{}]("guard.mobile_local_device_shared", struct{}{})
-var mobileLocalNotClearedKey = Define[struct{}]("guard.mobile_local_not_cleared", struct{}{})
+var mobileLocalDevicesLostKey = Define[struct{}]("guard.mobile_local_devices_lost", struct{}{})
 var mobileLocalDevicesOffKey = Define[struct{}]("guard.mobile_local_devices_off", struct{}{})
 var mobileSelectorMissingKey = Define[struct{}]("guard.mobile_selector_missing", struct{}{})
 var mobileTapSelectorMissingKey = Define[struct{}]("guard.mobile_tap_selector_missing", struct{}{})
@@ -64,12 +64,13 @@ func MobileLocalFrontUnknownText() string { return Text(mobileLocalFrontUnknownK
 // MobileLocalSystemPromptText is for a call a system prompt does not get.
 func MobileLocalSystemPromptText() string { return Text(mobileLocalSystemPromptKey) }
 
-// MobileLocalDeviceSharedText is for a device with an app of its person's that
-// another company's run opened.
+// MobileLocalDeviceSharedText is for a device with an app another company's run
+// opened.
 func MobileLocalDeviceSharedText() string { return Text(mobileLocalDeviceSharedKey) }
 
-// MobileLocalNotClearedText is for a device with another company's data on it.
-func MobileLocalNotClearedText() string { return Text(mobileLocalNotClearedKey) }
+// MobileLocalDevicesLostText is for a computer whose record of what its runs
+// opened cannot be read.
+func MobileLocalDevicesLostText() string { return Text(mobileLocalDevicesLostKey) }
 
 // MobileLocalDevicesOffText is why a QA run on a computer whose person did not
 // allow its devices leaves the looking to a person.

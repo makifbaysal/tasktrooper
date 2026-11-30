@@ -781,7 +781,8 @@ calls the cloud only to claim the run, to write to the board and to settle it.
   or emulator already running on this computer, through the runner's
   `mobile.drive`, and only with the person's leave (desktop/CLAUDE.md). A device
   somebody has a session on is not taken, only the run's own app is looked at, and
-  only an app a run itself installed is ever cleared. A screenshot leaves the
+  nothing on it is ever emptied or removed: while an app another company's run
+  opened is on it, it is refused. A screenshot leaves the
   computer only when the run attaches it.
 - **Only with a `data_dir`**, and only for a runner that polls `local.next`.
   `board_runs` in `GET /exec/health` says so.

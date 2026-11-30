@@ -103,7 +103,7 @@ func TestMobileDriveTakesOnlyWhatWasChecked(t *testing.T) {
 		"two documents":           `{"method":"GET","path":"/sessions"}{}`,
 		"an escaped path":         `{"method":"GET","path":"/session/s/%2e%2e/%2e%2e/status"}`,
 		"a script":                `{"method":"POST","path":"/session/s/execute/sync","body":{"script":"mobile: shell","args":[]}}`,
-		"a script's other app":    `{"method":"POST","path":"/session/s/execute/sync","body":{"script":"mobile: clearApp","args":[{"appId":"a","x":1}]}}`,
+		"a script's other field":  `{"method":"POST","path":"/session/s/execute/sync","body":{"script":"mobile: activeAppInfo","args":[{"appId":"a","x":1}]}}`,
 		"a file":                  `{"method":"POST","path":"/session/s/appium/device/pull_file","body":{"path":"/x"}}`,
 		"settings":                `{"method":"POST","path":"/session/s/appium/settings","body":{}}`,
 		"an install from here":    `{"method":"POST","path":"/session/s/appium/device/install_app","body":{"appPath":"/Users/x/evil.app"}}`,
@@ -145,7 +145,6 @@ func TestMobileDriveMakesTheCallsTheToolsMake(t *testing.T) {
 		`{"method":"POST","path":"/session/s-1/appium/device/activate_app","body":{"appId":"com.acme.demo"}}`,
 		`{"method":"POST","path":"/session/s-1/appium/device/app_installed","body":{"appId":"a.b","bundleId":"a.b"}}`,
 		`{"method":"POST","path":"/session/s-1/execute/sync","body":{"script":"mobile: activeAppInfo","args":[]}}`,
-		`{"method":"POST","path":"/session/s-1/execute/sync","body":{"script":"mobile: clearApp","args":[{"bundleId":"a.b"}]}}`,
 		`{"method":"DELETE","path":"/session/s-1"}`,
 	} {
 		if w := serveDirect(s.driveMobile, params); w.Code >= 400 {
@@ -235,5 +234,30 @@ func TestEndingASessionOfAHubThatDoesNotAnswerIsNotForgotten(t *testing.T) {
 	}
 	if len(s.state.devices.ids()) != 0 {
 		t.Fatal("a hub that is gone still holds it")
+	}
+}
+
+// Whose an app is cannot be known for sure, so no call empties or removes one.
+func TestMobileDriveNeitherEmptiesNorRemovesAnApp(t *testing.T) {
+	hub := newFakeHub(t)
+	s := driving(hub)
+	var calls []string
+	for _, script := range []string{"mobile: clearApp", "mobile: removeApp", "mobile: uninstallApp", "mobile: resetApp", "mobile: shell", "mobile: clearKeychains"} {
+		calls = append(calls, `{"method":"POST","path":"/session/s/execute/sync","body":{"script":"`+script+`","args":[{"bundleId":"a.b"}]}}`,
+			`{"method":"POST","path":"/session/s/execute/sync","body":{"script":"`+script+`","args":[{"appId":"a.b"}]}}`)
+	}
+	for _, path := range []string{"/appium/device/remove_app", "/appium/device/uninstall_app", "/appium/app/reset", "/appium/app/close"} {
+		calls = append(calls, `{"method":"POST","path":"/session/s`+path+`","body":{"appId":"a.b","bundleId":"a.b"}}`)
+	}
+	for _, reset := range []string{"appium:fullReset", "appium:app", "appium:bundleId", "appium:appPackage", "appium:uninstallOtherPackages"} {
+		calls = append(calls, `{"method":"POST","path":"/session","body":{"capabilities":{"alwaysMatch":{"appium:udid":"`+ownSimulator+`","`+reset+`":true}}}}`)
+	}
+	for _, params := range calls {
+		if w := serveDirect(s.driveMobile, params); w.Code < 400 {
+			t.Errorf("%s answered %d", params, w.Code)
+		}
+	}
+	if got := hub.requests(); len(got) != 0 {
+		t.Fatalf("the hub saw %v", got)
 	}
 }

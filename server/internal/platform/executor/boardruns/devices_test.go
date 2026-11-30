@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -56,15 +57,6 @@ func (f *fakeHub) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(answer)), Request: req}, nil
 }
 
-func (f *fakeHub) cleared() (n int) {
-	for _, b := range f.bodies {
-		if strings.Contains(b, "clearApp") {
-			n++
-		}
-	}
-	return n
-}
-
 const simulator = "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0"
 
 func as(company string) context.Context {
@@ -77,30 +69,56 @@ func phoneDrive(t *testing.T, f *fakeHub) *drive {
 	return d
 }
 
-func TestOnlyWhatARunInstalledIsEverCleared(t *testing.T) {
-	t.Run("a run installed it", func(t *testing.T) {
-		f := &fakeHub{apps: map[string]bool{}}
-		d := phoneDrive(t, f)
-		require.True(t, d.installing(as("a"), "s-1"))
-		f.apps["com.acme.demo"] = true
-		require.Empty(t, d.clear(as("a"), "s-1", simulator))
-		require.Zero(t, f.cleared())
-		require.Empty(t, d.clear(as("b"), "s-1", simulator))
-		require.Equal(t, 1, f.cleared())
-	})
-	t.Run("the person had it", func(t *testing.T) {
-		f := &fakeHub{apps: map[string]bool{"com.acme.demo": true}}
-		d := phoneDrive(t, f)
-		require.True(t, d.installing(as("a"), "s-1"))
-		require.NotEmpty(t, d.clear(as("b"), "s-1", simulator))
-		require.Zero(t, f.cleared())
-	})
-	t.Run("nothing can be said of it", func(t *testing.T) {
-		d := phoneDrive(t, &fakeHub{fails: "/app_installed"})
-		require.False(t, d.installing(as("a"), "s-1"))
-	})
-	require.True(t, systemApp("com.apple.MobileSMS"))
-	require.False(t, systemApp("com.applesauce.demo"))
+func TestWhatAnotherCompanyOpenedIsNeverTouched(t *testing.T) {
+	const app = "com.acme.demo"
+	for name, then := range map[string]func(f *fakeHub){
+		"left there":     func(*fakeHub) {},
+		"put back":       func(f *fakeHub) { f.apps[app] = false; f.apps[app] = true },
+		"installed over": func(f *fakeHub) { f.apps[app] = true },
+		"cannot be told": func(f *fakeHub) { f.fails = "/app_installed" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeHub{apps: map[string]bool{}}
+			d := phoneDrive(t, f)
+			d.used(as("a"), "s-1", app)
+			f.apps[app] = true
+			require.False(t, d.shared(as("a"), "s-1", simulator))
+			then(f)
+			require.True(t, d.shared(as("b"), "s-1", simulator))
+			f.fails, f.apps = "", nil
+			require.False(t, d.shared(as("b"), "s-1", simulator))
+			f.apps = map[string]bool{app: true}
+			require.False(t, d.shared(as("b"), "s-1", simulator), "it was gone: what came back is nobody's")
+			for _, call := range f.seen {
+				require.Contains(t, call, "app_installed", "nothing else was asked of the device")
+			}
+		})
+	}
+}
+
+func TestARecordFromBeforeKeepsTheDevice(t *testing.T) {
+	d := phoneDrive(t, &fakeHub{apps: map[string]bool{"com.acme.demo": true}})
+	require.NoError(t, json.Unmarshal([]byte(`{"apps":{"emulator-5554":[{"company":"","app":"com.acme.demo","ours":true}]}}`), &d.kept))
+	d.keys["emulator-5554"] = "avd:Pixel"
+	require.True(t, d.shared(as("a"), "s-1", "emulator-5554"))
+}
+
+func TestAnUnreadableRecordTakesNoDevice(t *testing.T) {
+	for _, raw := range []string{"", "{", `{"apps":[]}`} {
+		file := filepath.Join(t.TempDir(), "sessions.json")
+		require.NoError(t, os.WriteFile(file, []byte(raw), 0o600))
+		f := &fakeHub{sessions: `{"value":[]}`}
+		d := newDrive(f, file)
+		req, err := http.NewRequestWithContext(as("a"), http.MethodPost, localHub+"/session", strings.NewReader(`{"capabilities":{"alwaysMatch":{"appium:udid":"`+simulator+`"}}}`))
+		require.NoError(t, err)
+		resp, err := d.RoundTrip(req)
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, resp.StatusCode, 400)
+		require.Empty(t, f.seen)
+		got, err := os.ReadFile(file)
+		require.NoError(t, err)
+		require.Equal(t, raw, string(got))
+	}
 }
 
 func TestADeviceSomebodyUsesIsNotFree(t *testing.T) {

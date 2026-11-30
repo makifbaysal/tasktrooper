@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -28,6 +29,9 @@ type drive struct {
 
 	mu   sync.Mutex
 	kept driveState
+	// lost is a file that is there and cannot be read: what is whose is unknown,
+	// and it is left as it is.
+	lost bool
 	// keys names a device that comes back under the same address: an emulator's
 	// serial is whichever port was free.
 	keys map[string]string
@@ -45,19 +49,22 @@ type driveSession struct {
 	Ending bool `json:"ending,omitempty"`
 }
 
-// usedApp is an app a company's run opened on a device.
+// usedApp is an app a company's run opened on a device. Whoever put it there may
+// have put another one in its place since, so nothing of it is ever emptied.
 type usedApp struct {
 	Company string `json:"company"`
 	App     string `json:"app"`
-	// Ours is an app that was not there until a run installed it. Only its data
-	// is ever cleared; any other app is the person's.
-	Ours bool `json:"ours,omitempty"`
 }
 
 func newDrive(inner http.RoundTripper, file string) *drive {
 	d := &drive{inner: inner, file: file, keys: map[string]string{}}
-	if raw, err := os.ReadFile(file); err == nil && json.Unmarshal(raw, &d.kept) != nil {
-		d.kept = driveState{}
+	raw, err := os.ReadFile(file)
+	if err == nil {
+		err = json.Unmarshal(raw, &d.kept)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		d.kept, d.lost = driveState{}, true
+		log.Warn().Err(err).Msg("what this computer had open on its devices could not be read; no device is used")
 	}
 	// None of them is this process's.
 	for i := range d.kept.Sessions {
@@ -142,15 +149,17 @@ func (d *drive) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		return answer(req, status, raw), nil
 	case strings.HasSuffix(req.URL.Path, "/appium/device/install_app"):
-		if !d.installing(req.Context(), id) {
-			return appiumRefusal(req, "unknown error", "whether the app is installed already cannot be told, so it is not installed"), nil
+		by := openerOf(req.Context())
+		if by.app == nil || by.app() == "" {
+			return appiumRefusal(req, "unknown error", "which app that is cannot be told, so it is not installed"), nil
 		}
+		d.used(req.Context(), id, by.app())
 	case strings.HasSuffix(req.URL.Path, "/appium/device/activate_app"):
 		var app struct {
 			AppID string `json:"appId"`
 		}
 		_ = json.Unmarshal(body, &app)
-		d.used(req.Context(), id, app.AppID, false)
+		d.used(req.Context(), id, app.AppID)
 	}
 	resp, err := d.call(req.Context(), driveMethod, params)
 	if err != nil {
@@ -223,8 +232,7 @@ func (d *drive) create(req *http.Request, body json.RawMessage) (*http.Response,
 	}
 }
 
-// start takes a device nobody uses, and empties it of what another company's
-// run left in it before anything is seen of it.
+// start takes a device nobody uses and no other company's app is on.
 func (d *drive) start(ctx context.Context, req *http.Request, body json.RawMessage) (*http.Response, string, error) {
 	var asked struct {
 		Capabilities struct {
@@ -235,6 +243,9 @@ func (d *drive) start(ctx context.Context, req *http.Request, body json.RawMessa
 	}
 	_ = json.Unmarshal(body, &asked)
 	udid := asked.Capabilities.AlwaysMatch.UDID
+	if d.lost {
+		return appiumRefusal(req, "session not created", prompt.MobileLocalDevicesLostText()), "", nil
+	}
 	d.retry(ctx)
 	switch free, known := d.free(ctx, udid); {
 	case !known:
@@ -267,9 +278,9 @@ func (d *drive) start(ctx context.Context, req *http.Request, body json.RawMessa
 		return answer(req, status, raw), "", nil
 	}
 	d.change(func(k *driveState) { k.Sessions = append(k.Sessions, driveSession{ID: id, UDID: udid}) })
-	if why := d.clear(ctx, id, udid); why != "" {
+	if d.shared(ctx, id, udid) {
 		d.end(id)
-		return appiumRefusal(req, "session not created", why), "", nil
+		return appiumRefusal(req, "session not created", prompt.MobileLocalDeviceSharedText()), "", nil
 	}
 	return answer(req, status, raw), id, nil
 }
@@ -328,16 +339,6 @@ func withoutApp(body json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(doc)
 }
 
-// systemApp is one that comes with the device.
-func systemApp(app string) bool {
-	for _, own := range []string{"com.apple", "com.android", "com.google", "android"} {
-		if app == own || strings.HasPrefix(strings.ToLower(app), own+".") {
-			return true
-		}
-	}
-	return false
-}
-
 // installed says whether an app is on the session's device.
 func (d *drive) installed(ctx context.Context, id, app string) (there, known bool) {
 	status, raw, err := d.appium(ctx, http.MethodPost, "/session/"+id+"/appium/device/app_installed",
@@ -351,94 +352,51 @@ func (d *drive) installed(ctx context.Context, id, app string) (there, known boo
 	return *doc.Value, true
 }
 
-// installing notes, before the app is installed, whether it was there. False
-// is an app nothing can be said about.
-func (d *drive) installing(ctx context.Context, id string) bool {
-	by := openerOf(ctx)
-	if by.app == nil || by.app() == "" {
-		return false
-	}
-	there, known := d.installed(ctx, id, by.app())
-	if known {
-		d.used(ctx, id, by.app(), !there)
-	}
-	return known
-}
-
-// used notes whose app is about to be opened on the session's device, and
-// whether a run is what installs it. One that was the person's stays theirs.
-func (d *drive) used(ctx context.Context, id, app string, installs bool) {
+// used notes whose app is about to be installed or opened on the session's
+// device.
+func (d *drive) used(ctx context.Context, id, app string) {
 	company := openerOf(ctx).company
 	d.change(func(k *driveState) {
 		i := slices.IndexFunc(k.Sessions, func(s driveSession) bool { return s.ID == id })
 		if i < 0 || app == "" {
 			return
 		}
-		udid := k.Sessions[i].UDID
-		key := d.key(udid)
-		// A serial alone is whichever emulator is on that port.
-		ours := installs && !systemApp(app) && (key != udid || !strings.HasPrefix(udid, "emulator-"))
 		if k.Apps == nil {
 			k.Apps = map[string][]usedApp{}
 		}
-		if at := slices.IndexFunc(k.Apps[key], func(o usedApp) bool { return o.App == app && o.Company == company }); at >= 0 {
-			// It was gone and is installed anew.
-			k.Apps[key][at].Ours = k.Apps[key][at].Ours || ours
-			return
+		key := d.key(k.Sessions[i].UDID)
+		if a := (usedApp{Company: company, App: app}); !slices.Contains(k.Apps[key], a) {
+			k.Apps[key] = append(k.Apps[key], a)
 		}
-		// Cleared of another company's data, it is still one a run installed.
-		for _, o := range k.Apps[key] {
-			ours = ours || o.App == app && o.Ours
-		}
-		k.Apps[key] = append(k.Apps[key], usedApp{Company: company, App: app, Ours: ours})
 	})
 }
 
-// clear empties the apps other companies' runs installed on the device, and
-// says why it cannot be used. An app that was there before is never touched:
-// the device is then that company's alone, while the app is on it.
-func (d *drive) clear(ctx context.Context, id, udid string) string {
+// shared says whether an app of another company's run is on the device, or may
+// be. One that is not there any more is forgotten.
+func (d *drive) shared(ctx context.Context, id, udid string) bool {
 	company := openerOf(ctx).company
 	d.mu.Lock()
-	key := d.key(udid)
-	used := slices.Clone(d.kept.Apps[key])
+	// Under its address too: a record may be from before it had a name.
+	keys := slices.Compact([]string{d.key(udid), udid})
+	used := map[string][]usedApp{}
+	for _, key := range keys {
+		used[key] = slices.Clone(d.kept.Apps[key])
+	}
 	d.mu.Unlock()
-	// First whether it may be used at all: nothing is cleared for nothing.
-	there := make([]bool, len(used))
-	other := func(a usedApp) bool { return a.Company != "" && a.Company != company }
-	for i, a := range used {
-		var known bool
-		if there[i], known = d.installed(ctx, id, a.App); !known {
-			return prompt.MobileLocalNotClearedText()
-		}
-		if there[i] && other(a) && (!a.Ours || systemApp(a.App)) {
-			return prompt.MobileLocalDeviceSharedText()
+	for _, key := range keys {
+		for _, a := range used[key] {
+			if a.Company == company {
+				continue
+			}
+			if there, known := d.installed(ctx, id, a.App); there || !known {
+				return true
+			}
+			d.change(func(k *driveState) {
+				k.Apps[key] = slices.DeleteFunc(k.Apps[key], func(o usedApp) bool { return o == a })
+			})
 		}
 	}
-	for i, a := range used {
-		if there[i] && !other(a) {
-			continue
-		}
-		if there[i] {
-			arg := "bundleId"
-			if strings.HasPrefix(udid, "emulator-") {
-				arg = "appId"
-			}
-			status, _, err := d.appium(ctx, http.MethodPost, "/session/"+id+"/execute/sync",
-				map[string]any{"script": "mobile: clearApp", "args": []any{map[string]string{arg: a.App}}})
-			if err != nil || status >= 300 {
-				return prompt.MobileLocalNotClearedText()
-			}
-		}
-		d.change(func(k *driveState) {
-			k.Apps[key] = slices.DeleteFunc(k.Apps[key], func(o usedApp) bool { return o == a })
-			if there[i] {
-				// It stays one a run installed, with nobody's data in it.
-				k.Apps[key] = append(k.Apps[key], usedApp{App: a.App, Ours: true})
-			}
-		})
-	}
-	return ""
+	return false
 }
 
 // end ends a session; one whose end is not confirmed is tried again later.
@@ -488,7 +446,9 @@ func (d *drive) retry(ctx context.Context) {
 func (d *drive) gone(kinds func(udid string) bool, there map[string]string) {
 	d.change(func(k *driveState) {
 		for udid, key := range there {
-			d.keys[udid] = key
+			if key != "" {
+				d.keys[udid] = key
+			}
 		}
 		k.Sessions = slices.DeleteFunc(k.Sessions, func(s driveSession) bool {
 			_, on := there[s.UDID]
@@ -506,8 +466,14 @@ func (d *drive) change(apply func(*driveState)) {
 	if err == nil && bytes.Equal(before, after) {
 		return
 	}
+	if d.lost {
+		return
+	}
 	if err == nil {
-		err = os.WriteFile(d.file, after, 0o600)
+		// Never half a file: one that cannot be read takes no device.
+		if err = os.WriteFile(d.file+".tmp", after, 0o600); err == nil {
+			err = os.Rename(d.file+".tmp", d.file)
+		}
 	}
 	if err != nil {
 		log.Warn().Err(err).Msg("what this computer has open on its devices could not be kept")
