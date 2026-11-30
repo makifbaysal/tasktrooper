@@ -225,14 +225,20 @@ export function preflightMessage(report: PreflightReport): string {
   return `${JSON.stringify({ type: "preflight", report })}\n`;
 }
 
-/**
- * The embedder's new address, as one control line: it binds an OS-assigned
- * port, so a restart moves it under a runner that is already attached.
- */
+/** Calls wait in the cloud for this computer. */
 export function wakeMessage(): string {
   return `${JSON.stringify({ type: "wake" })}\n`;
 }
 
+/** The page is listening for the wake signal, so hellos can be rare. */
+export function listeningMessage(): string {
+  return `${JSON.stringify({ type: "listening" })}\n`;
+}
+
+/**
+ * The embedder's new address, as one control line: it binds an OS-assigned
+ * port, so a restart moves it under a runner that is already attached.
+ */
 export function embeddingsMessage(url: string): string {
   return `${JSON.stringify({ type: "embeddings-base-url", embeddings_base_url: url })}\n`;
 }

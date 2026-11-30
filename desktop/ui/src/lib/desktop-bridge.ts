@@ -328,6 +328,8 @@ export interface DesktopRunnerHost {
   restart(): Promise<DesktopRunnerSnapshot>;
   /** Bridge 10: the cloud signalled that calls wait; the runner claims them now. */
   wake?(): Promise<void>;
+  /** Absent before bridge 11. */
+  wakeListening?(): Promise<void>;
 
   logs(req?: { child?: DesktopChildId | "supervisor"; afterSeq?: number; limit?: number }): Promise<DesktopLogLine[]>;
   subscribeLogs(cb: (lines: DesktopLogLine[]) => void): () => void;
@@ -856,6 +858,7 @@ export interface TaskTrooperDesktopHost {
    * 8: `remoteAccess` — the tunnel for the phone app (local mode only).
    * 9: `voice` — talking to an agent: speech to text and text to speech.
    * 10: `runner.wake()` — the page relays the cloud's wake signal.
+   * 11: `runner.wakeListening()` — the page reports it is listening for that signal.
    */
   bridgeVersion?: number;
   /**

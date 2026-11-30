@@ -5,7 +5,7 @@ vi.mock("electron", () => ({
   app: { getAppPath: () => "/app", getPath: () => "/userData", isPackaged: false },
 }));
 
-const { childEnv, embeddingsMessage, preflightMessage, runnerConfig, wakeMessage } = await import("./env.js");
+const { childEnv, embeddingsMessage, listeningMessage, preflightMessage, runnerConfig, wakeMessage } = await import("./env.js");
 
 const bundle: RunnerPairingBundle = {
   runner_token: "rtok-1",
@@ -145,6 +145,12 @@ describe("runnerConfig", () => {
     const line = wakeMessage();
     expect(line.endsWith("\n")).toBe(true);
     expect(JSON.parse(line)).toEqual({ type: "wake" });
+  });
+
+  it("reports the listening page with one control line", () => {
+    const line = listeningMessage();
+    expect(line.endsWith("\n")).toBe(true);
+    expect(JSON.parse(line)).toEqual({ type: "listening" });
   });
 
   it("sends the executor and its data directory only when this build has one", () => {

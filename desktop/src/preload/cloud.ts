@@ -141,6 +141,7 @@ const runner: DesktopRunnerHost = {
   pairing: () => call<RunnerPairingSummary | null>(CLOUD_CHANNELS.runnerPairingInfo),
   restart: () => call<HostRunnerSnapshot>(CLOUD_CHANNELS.runnerRestart),
   wake: () => call<void>(CLOUD_CHANNELS.runnerWake),
+  wakeListening: () => call<void>(CLOUD_CHANNELS.runnerListening),
 
   logs: (req?: HostLogsRequest) => call<LogLine[]>(CLOUD_CHANNELS.runnerLogs, req ?? {}),
   subscribeLogs,
@@ -263,7 +264,7 @@ const mode = syncString(CLOUD_CHANNELS.accountMode) === "account" ? "account" : 
 const host: DesktopHost = {
   ...(apiBase !== undefined ? { apiBase } : {}),
   ...(apiToken !== undefined ? { apiToken } : {}),
-  bridgeVersion: 10,
+  bridgeVersion: 11,
   mode,
   info: () => call<{ app: string; version: string; platform: string }>(CLOUD_CHANNELS.hostInfo),
   account,
