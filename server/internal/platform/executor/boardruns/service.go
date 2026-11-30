@@ -38,6 +38,8 @@ type Config struct {
 	Runner   *runner.Client
 	Settings domain.Config
 	LLM      port.LLMClient
+	// GitHubAPI replaces api.github.com in tests.
+	GitHubAPI string
 	// Executor replaces the CLIs in tests.
 	Executor func(tr port.RunnerTransport, run *session) port.TaskExecutor
 }

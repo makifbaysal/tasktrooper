@@ -81,6 +81,8 @@ type Server struct {
 // Options are the seams a test replaces; production passes the zero value.
 type Options struct {
 	Remote port.RemoteToolConnector
+	// GitHubAPI replaces api.github.com.
+	GitHubAPI string
 }
 
 // Start binds the listener, prints the EXECUTOR_LISTENING line on stdout and
@@ -118,6 +120,7 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 		client.SetRunLedger(boardruns.Ledger{})
 		board, err = boardruns.New(boardruns.Config{
 			DataDir: cfg.DataDir, CloudURL: cfg.CloudURL, Runner: client, Settings: *appCfg, LLM: llmClient,
+			GitHubAPI: opts.GitHubAPI,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("board runs: %w", err)

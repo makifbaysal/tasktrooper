@@ -71,6 +71,13 @@ type RootPathResolver interface {
 	ResolveRootPath(ctx context.Context, repositoryID uuid.UUID) (string, error)
 }
 
+// RepositoryRecordResolver is RootPathResolver's optional companion: it also
+// hands back the repository record, whose remote names the GitHub repository
+// where there is no git to ask.
+type RepositoryRecordResolver interface {
+	ResolveRepository(ctx context.Context, repositoryID uuid.UUID) (domain.Repository, error)
+}
+
 type AgentResolver interface {
 	GetAgent(ctx context.Context, id uuid.UUID) (domain.Agent, error)
 }
@@ -417,6 +424,13 @@ func (s *TaskPRService) token(ctx context.Context) string {
 
 func (s *TaskPRService) ownerRepo(ctx context.Context, repositoryID, taskID uuid.UUID) (string, string, error) {
 	if s.git == nil {
+		if rr, ok := s.repos.(RepositoryRecordResolver); ok {
+			if repo, err := rr.ResolveRepository(ctx, repositoryID); err == nil {
+				if owner, name, ok := githubapi.ParseOwnerRepo(repo.RemoteURL); ok {
+					return owner, name, nil
+				}
+			}
+		}
 		return "", "", fmt.Errorf("git is not configured on this deployment")
 	}
 	if dir := s.TaskWorkspacePath(taskID); dir != "" && s.git.HasGit(dir) {

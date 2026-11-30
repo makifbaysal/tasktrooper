@@ -47,13 +47,12 @@ type cachedRead struct {
 	until   time.Time // the run's next write ends it too
 }
 
-const (
-	// readTTL is how long an answered read is answered from memory.
-	readTTL = 30 * time.Second
-	// heldTTL is how old the reads the cloud keeps current may get without an
-	// answer of its.
-	heldTTL = 3 * time.Minute
-)
+// readTTL is how long an answered read is answered from memory.
+var readTTL = 30 * time.Second
+
+// heldTTL is how old the reads the cloud keeps current may get without an
+// answer of its.
+var heldTTL = 3 * time.Minute
 
 // canonical is the arguments as the cloud names them in a read it keeps.
 func (s *session) canonical(name, arguments string) string {
@@ -173,22 +172,33 @@ func (s *session) callTool(ctx context.Context, name, arguments string) domain.T
 	if read && ok && time.Now().Before(hit.until) {
 		return domain.ToolResult{Name: name, Content: hit.content}
 	}
+	gen := s.generation()
+	seen := s.lookAtGitHub(ctx, name, key, arguments)
+	if seen.ok {
+		return domain.ToolResult{Name: name, Content: seen.content}
+	}
 	var out localrun.ToolResponse
 	err := s.svc.cloud.write(ctx, s.run.held.Offer, "tool",
 		localrun.ToolRequest{Key: uuid.NewString(), Have: s.have(), Name: name, Arguments: json.RawMessage(arguments), Used: used}, &out)
 	if err != nil {
+		if !read {
+			s.forget() // it may have been made
+		}
 		_ = s.seen(err)
 		return failed("The board could not be reached: " + err.Error())
 	}
 	s.learn(out.Snapshot, out.Reads)
-	s.mu.Lock()
 	switch {
 	case !read:
-		s.reads = map[string]cachedRead{}
-	case !out.IsError && len(out.Images) == 0:
-		s.reads[key] = cachedRead{content: out.Content, until: time.Now().Add(readTTL)}
+		s.forget()
+	case !out.IsError && len(out.Images) == 0 && seen.keep && (name != pipelineTool || hasPipeline(out.Content)):
+		s.keep(gen, func() {
+			s.reads[key] = cachedRead{content: out.Content, until: time.Now().Add(readTTL)}
+			if seen.checks != "" {
+				s.pipeline = pipelineRead{key: key, content: out.Content, checks: seen.checks, until: time.Now().Add(pipelineTTL)}
+			}
+		})
 	}
-	s.mu.Unlock()
 	return domain.ToolResult{Name: name, Content: out.Content, IsError: out.IsError, Images: out.Images}
 }
 

@@ -66,6 +66,10 @@ type session struct {
 	// the run's other ones, until it writes.
 	held  map[string]localrun.Read
 	reads map[string]cachedRead
+	// hub is nil for a repository that is not on GitHub.
+	hub      *gitHub
+	pipeline pipelineRead
+	gen      int // of the run's writes
 }
 
 func newSession(s *Service, run *localRun, claim localrun.Claim) *session {
@@ -80,6 +84,7 @@ func newSession(s *Service, run *localRun, claim localrun.Claim) *session {
 		held: map[string]localrun.Read{}, reads: map[string]cachedRead{},
 	}
 	ses.keepReads(claim.Reads)
+	ses.hub = newGitHub(ses)
 	return ses
 }
 
@@ -353,8 +358,8 @@ func (s *session) write(ctx context.Context, w board.LocalWrite) (board.LocalWri
 // take takes in a call's answer.
 func (s *session) take(out localrun.CallResponse) (board.LocalWriteResult, error) {
 	s.learn(out.Snapshot, out.Reads)
+	s.forget()
 	s.mu.Lock()
-	s.reads = map[string]cachedRead{}
 	if out.GitHubToken != "" {
 		s.token, s.tokenAt = out.GitHubToken, time.Now()
 	}
@@ -439,20 +444,38 @@ func (s *session) look(ctx context.Context) error {
 // fresh looks at the task when what the run holds of it is old. It is the
 // CLI's own wait, so it ends and keeps the run's place.
 func (s *session) fresh(ctx context.Context) error {
-	s.mu.Lock()
-	old := time.Since(s.snapAt) >= heldTTL && time.Since(s.claimedAt) >= heldTTL
-	s.mu.Unlock()
-	if !old {
+	if !s.stale() {
 		return nil
+	}
+	return s.sync(ctx)
+}
+
+// stale says that what the run holds of its task is old.
+func (s *session) stale() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Since(s.snapAt) >= heldTTL && time.Since(s.claimedAt) >= heldTTL
+}
+
+// sync looks at the task once, waiting no longer than ctx and keeping the
+// run's place.
+func (s *session) sync(ctx context.Context) error {
+	_, err := s.quickly(ctx, board.LocalWrite{Kind: board.LocalWriteSync})
+	return err
+}
+
+// quickly makes a write no hand-off is made of, for a caller that waits.
+func (s *session) quickly(ctx context.Context, w board.LocalWrite) (board.LocalWriteResult, error) {
+	if err := s.writable(); err != nil {
+		return board.LocalWriteResult{}, err
 	}
 	var out localrun.CallResponse
 	err := s.svc.cloud.write(ctx, s.run.held.Offer, "call",
-		localrun.CallRequest{Key: uuid.NewString(), Have: s.have(), Write: board.LocalWrite{Kind: board.LocalWriteSync}}, &out)
+		localrun.CallRequest{Key: uuid.NewString(), Have: s.have(), Write: w}, &out)
 	if err != nil {
-		return s.seen(err)
+		return out.Result, s.seen(err)
 	}
-	_, err = s.take(out)
-	return err
+	return s.take(out)
 }
 
 // checkouts pushes only what is still this computer's to push.
@@ -492,6 +515,9 @@ func (s *session) Ask(ctx context.Context, content string, req domain.Clarificat
 }
 
 func (s *session) EnsurePR(ctx context.Context, title string) (string, error) {
+	if url, ok := s.hub.open(ctx); ok {
+		return url, nil
+	}
 	out, err := s.write(ctx, board.LocalWrite{Kind: board.LocalWritePR, Content: title})
 	return out.URL, err
 }
