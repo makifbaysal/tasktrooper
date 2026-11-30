@@ -19,7 +19,7 @@ import { accountPreflight, emptyReport, executorDataDir, firstBlocker, itemById,
 import { LogStore } from "../supervisor/log-buffer.js";
 import { forgetBoardConfig } from "./board-config.js";
 import { RunnerChild } from "./child.js";
-import { childEnv, embeddingsMessage, listeningMessage, preflightMessage, runnerConfig, wakeMessage } from "./env.js";
+import { childEnv, embeddingsMessage, listeningMessage, preflightMessage, reflectionMessage, runnerConfig, wakeMessage } from "./env.js";
 import { isAuthRejection, parseRunnerLine } from "./runner-log.js";
 import type { ToolchainRuntime } from "../toolchain/runtime-env.js";
 
@@ -52,6 +52,8 @@ export interface RunnerSupervisorOptions {
   embeddings?: () => Promise<string | null>;
   /** The member's own MCP servers, read at every spawn like the providers. */
   mcpServers?: { read(): McpServerConfig[] };
+  /** Whether the person of this pairing accepted reflection here, read at every spawn. */
+  reflection?: { accepted(pairing: RunnerPairingBundle | null): boolean };
   /** What the toolchain installed outside every PATH, read at every spawn (`runner/env.ts#childEnv`). */
   toolchainRuntime?: () => ToolchainRuntime;
 }
@@ -67,6 +69,7 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
   readonly #providers: ProviderStore;
   readonly #embeddings: () => Promise<string | null>;
   readonly #mcpServers: { read(): McpServerConfig[] };
+  readonly #reflection: { accepted(pairing: RunnerPairingBundle | null): boolean };
   readonly #toolchainRuntime: () => ToolchainRuntime | undefined;
   readonly #child = new RunnerChild();
   readonly #logs = new LogStore();
@@ -93,6 +96,7 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
     this.#providers = providers;
     this.#embeddings = options.embeddings ?? (() => Promise.resolve(null));
     this.#mcpServers = options.mcpServers ?? { read: () => [] };
+    this.#reflection = options.reflection ?? { accepted: () => false };
     this.#toolchainRuntime = options.toolchainRuntime ?? (() => undefined);
     this.#child.on("log", (stream, text) => this.#onChildLog(stream, text));
     this.#child.on("state", () => this.#emitState());
@@ -168,6 +172,11 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
   /** The page would hear a wake signal: the runner's hellos can be rare. */
   wakeListening(): void {
     this.#child.send(listeningMessage());
+  }
+
+  /** Tell a running runner what the person decided about reflection. */
+  sendReflection(): void {
+    this.#child.send(reflectionMessage(this.#reflection.accepted(this.#pairing.read())));
   }
 
   /** The account preflight, told which providers hold a key — by id, never the key. */
@@ -296,6 +305,7 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
     // preflight.report only from this control line, so without it a fresh
     // connect said "not reported yet" until something re-detected.
     this.#child.send(preflightMessage(this.#preflight));
+    this.sendReflection();
 
     const attached = await this.#waitForTunnel(abort.signal, () => this.#child.running);
     if (!attached.ok) {
@@ -444,6 +454,7 @@ export class RunnerSupervisor extends EventEmitter<RunnerSupervisorEvents> {
       return;
     }
     this.#child.send(preflightMessage(this.#preflight));
+    this.sendReflection();
 
     const abort = new AbortController();
     const attached = await this.#waitForTunnel(abort.signal, () => this.#child.running);

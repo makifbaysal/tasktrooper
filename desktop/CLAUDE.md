@@ -356,7 +356,11 @@ the page half's `{mode, origin?, temporaryLocal?}`. `bridgeVersion` 2 added
 `runner.wake()` (optional `wake?` on the page's half): the account's page
 relays the cloud's wake signal (its own `runner_wakes/{uid}` Firestore
 document) and the runner claims the calls waiting for this computer; it
-carries nothing and is ignored outside account mode.
+carries nothing and is ignored outside account mode. 12 `account.reflection`
+(optional on the page's half): the person's yes, in a native dialog
+(`reflection-dialog.ts`), to their company's reflection on this computer, kept
+per company and person (`config/reflection-consent.ts`) and told to the runner
+on its control line at every start and change.
 `ToolchainId` is the twenty-seven ids in `TOOLCHAIN_IDS`, in the same order on
 both halves.
 

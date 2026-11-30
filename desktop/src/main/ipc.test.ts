@@ -44,6 +44,8 @@ function from(sender: ReturnType<typeof contents>, url: string) {
 function wire(mode: "local" | "account" = "account", consent: boolean | Promise<boolean> = true, plan: string[] | null = null) {
   ipc.handlers.clear();
   const calls: string[] = [];
+  let accepted = false;
+  const paired = true;
   const state = (): ProviderKeysState => ({
     providers: [{ id: "anthropic", type: "anthropic", hasKey: true }],
     runnerRestarting: false,
@@ -66,6 +68,11 @@ function wire(mode: "local" | "account" = "account", consent: boolean | Promise<
           ? { name: request.name, added: true, command: "uvx", args: ["mcp-for-blender"], values: [], kept: [] }
           : null,
       confirmMcpServer: (asked: { name: string }) => (calls.push(`mcp-confirm ${asked.name}`), Promise.resolve(consent)),
+      accountReflectionState: () => ({ paired, accepted }),
+      accountReflectionPairing: () => (calls.push("reflection-pairing"), { tenant_id: "t", member_uid: "u" }),
+      accountReflectionAccept: (asked: { member_uid: string }) => void (calls.push(`reflection-accept ${asked.member_uid}`), (accepted = true)),
+      accountReflectionWithdraw: () => void (calls.push("reflection-withdraw"), (accepted = false)),
+      confirmReflection: () => (calls.push("reflection-confirm"), Promise.resolve(consent)),
       accountMode: () => mode,
       analyticsState: () => (calls.push("analytics-get"), { available: true, enabled: true, forcedOff: false }),
       setAnalytics: (on: boolean) => (calls.push(`analytics-set ${on}`), { available: true, enabled: on, forcedOff: false }),
@@ -364,6 +371,46 @@ describe("cloud:account:mcp-*", () => {
       }
     }
     expect(calls).toEqual([]);
+  });
+});
+
+describe("cloud:account:reflection-*", () => {
+  const page = from(accountView, ACCOUNT);
+
+  it("asks the person once, and can be withdrawn", async () => {
+    const { calls, invoke } = wire();
+    await expect(invoke(CLOUD_CHANNELS.accountReflectionGet, page)).resolves.toEqual({ paired: true, accepted: false });
+    await expect(invoke(CLOUD_CHANNELS.accountReflectionAccept, page)).resolves.toEqual({ paired: true, accepted: true });
+    await invoke(CLOUD_CHANNELS.accountReflectionAccept, page);
+    await expect(invoke(CLOUD_CHANNELS.accountReflectionWithdraw, page)).resolves.toEqual({ paired: true, accepted: false });
+    expect(calls).toEqual(["reflection-pairing", "reflection-confirm", "reflection-accept u", "reflection-withdraw"]);
+  });
+
+  it("accepts nothing when the person declines, or while the dialog is open", async () => {
+    const no = wire("account", false);
+    await expect(no.invoke(CLOUD_CHANNELS.accountReflectionAccept, page)).rejects.toThrow(/declined/);
+    expect(no.calls).toEqual(["reflection-pairing", "reflection-confirm"]);
+
+    let agree: (yes: boolean) => void = () => undefined;
+    const open = wire("account", new Promise<boolean>((resolve) => (agree = resolve)));
+    const first = open.invoke(CLOUD_CHANNELS.accountReflectionAccept, page);
+    await expect(open.invoke(CLOUD_CHANNELS.accountReflectionAccept, page)).rejects.toThrow(/busy/);
+    agree(true);
+    await first;
+    expect(open.calls).toEqual(["reflection-pairing", "reflection-confirm", "reflection-pairing", "reflection-accept u"]);
+  });
+
+  it("is account mode's only, and only the account page's", async () => {
+    const channels = [CLOUD_CHANNELS.accountReflectionGet, CLOUD_CHANNELS.accountReflectionAccept, CLOUD_CHANNELS.accountReflectionWithdraw];
+    const local = wire("local");
+    for (const channel of channels) await expect(local.invoke(channel, page)).rejects.toThrow(/account mode only/);
+    const { calls, invoke } = wire();
+    for (const channel of channels) {
+      for (const sender of [from(keysWindow, KEYS_PAGE), from(chrome, "file:///app/dist/renderer/index.html"), from(contents(99), ACCOUNT)]) {
+        await expect(invoke(channel, sender)).rejects.toThrow(/refused/);
+      }
+    }
+    expect([...calls, ...local.calls]).toEqual([]);
   });
 });
 

@@ -593,6 +593,7 @@ func main() {
 			// Durable runs outlive a tunnel session, not the process: they are
 			// cancelled beside the drain, and reaped before this returns.
 			context.AfterFunc(ctx, state.runs.shutdown)
+			context.AfterFunc(ctx, state.reflection.stop)
 
 			// The process's, not a tunnel session's: a board run here needs
 			// nothing from the cloud's connection.
@@ -601,6 +602,7 @@ func main() {
 			runErr := run(ctx, cfg, state, defaultTimings)
 			local.close()
 			state.runs.close()
+			state.reflection.close()
 			state.hub.close()
 			state.executor.close()
 			if runErr != nil {
@@ -658,6 +660,9 @@ type controlMessage struct {
 	// it a different port than the one the runner was configured with. Without
 	// this, embeddings would stay broken until the whole session reconnected.
 	EmbeddingsBaseURL string `json:"embeddings_base_url,omitempty"`
+	// Accepted is the person's own yes, in the app's native dialog, to running
+	// the company's reflections here (reflect_state.go).
+	Accepted bool `json:"accepted,omitempty"`
 }
 
 // watchControl reads the control channel for the life of the process and
@@ -738,6 +743,12 @@ func readControl(ctx context.Context, r *bufio.Reader, state *state) {
 			state.wake()
 		case "listening":
 			state.setListening()
+		case "reflection":
+			state.reflection.setAccepted(msg.Accepted)
+			// A reflection may be waiting for this.
+			if msg.Accepted {
+				state.wake()
+			}
 		default:
 			log.Warn().Str("type", msg.Type).Msg("ignoring an unknown control message")
 		}
@@ -782,6 +793,8 @@ type state struct {
 	// runs are the durable runs, which outlive any one tunnel session. A
 	// fresh state keeps their buffers in memory; main gives it the disk.
 	runs *runRegistry
+	// reflection is this computer's one reflection (reflect_state.go).
+	reflection *reflection
 	// wakeups is how the desktop app, told by the cloud's signal that calls
 	// are waiting, has this runner collect them now.
 	wakeups chan struct{}
@@ -791,7 +804,7 @@ type state struct {
 }
 
 func newState() *state {
-	return &state{runs: newRunRegistry("", defaultRunBufferBytes, runRetention), wakeups: make(chan struct{}, 1)}
+	return &state{runs: newRunRegistry("", defaultRunBufferBytes, runRetention), wakeups: make(chan struct{}, 1), reflection: newReflection()}
 }
 
 func (s *state) wake() {

@@ -190,6 +190,11 @@ export const CLOUD_CHANNELS = {
   accountMcpSet: "cloud:account:mcp-set",
   accountMcpRemove: "cloud:account:mcp-remove",
 
+  /** Whether reflection may run on this computer; accepting asks in a native dialog. */
+  accountReflectionGet: "cloud:account:reflection-get",
+  accountReflectionAccept: "cloud:account:reflection-accept",
+  accountReflectionWithdraw: "cloud:account:reflection-withdraw",
+
   runnerSnapshot: "cloud:runner:snapshot",
   runnerConnect: "cloud:runner:connect",
   runnerDisconnect: "cloud:runner:disconnect",

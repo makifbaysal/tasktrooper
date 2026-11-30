@@ -54,6 +54,7 @@ import (
 //	POST /index.cancel        → the local executor's status and body
 //	POST /board.offer         → the local executor's status and body
 //	POST /board.stop          → the local executor's status and body
+//	POST /reflect.start       → 200 application/json; the result goes to the mailbox later
 //	POST /ghrunner.prepare    → the local executor's status and body
 //	POST /ghrunner.start      → the local executor's status and body
 //	POST /ghrunner.status     → the local executor's status and body
@@ -103,6 +104,7 @@ const maxConcurrentSessions = 16
 const (
 	codeBadRequest        = "bad_request"        // malformed, or naming something outside the workspace
 	codeUnsupportedMethod = "unsupported_method" // no such path, or the wrong HTTP method on one
+	codeConsentRequired   = "consent_required"   // reflect.start: nobody at this computer has accepted it
 	codeNotReady          = "not_ready"          // the answer genuinely does not exist yet
 	codeCancelled         = "cancelled"          // the caller asked, or the tunnel went away
 	codeUpstream          = "upstream"           // something this Mac depends on failed (the embedding engine, a git remote)
@@ -127,7 +129,7 @@ func statusFor(code string) int {
 		return http.StatusBadRequest
 	case codeUnsupportedMethod, codeUnknownRun:
 		return http.StatusNotFound
-	case codeNotReady:
+	case codeNotReady, codeConsentRequired:
 		return http.StatusConflict
 	case codeCancelled:
 		return statusCancelled
@@ -338,6 +340,8 @@ func (s *runnerServer) handler() http.Handler {
 			route(http.MethodPost, s.handleToolchain)
 		case "/embeddings.create":
 			route(http.MethodPost, s.handleEmbeddings)
+		case "/reflect.start":
+			route(http.MethodPost, s.handleReflectStart)
 		case "/mobile.devices":
 			route(http.MethodGet, s.handleMobileDevices)
 		case "/mobile.boot":

@@ -171,6 +171,7 @@ func connectAndServe(ctx context.Context, cfg config, state *state) (time.Durati
 		return 0, err
 	}
 	hellos := newHelloClock(ans, time.Now())
+	go state.reflection.deliver(cfg, 1)
 
 	sessionCtx, endSession := context.WithCancel(ctx)
 	runner := newRunnerServer(cfg, state)
@@ -222,6 +223,7 @@ func connectAndServe(ctx context.Context, cfg config, state *state) (time.Durati
 				if _, err := client.hello(ctx); err != nil {
 					return time.Since(connectedAt), err
 				}
+				go state.reflection.deliver(cfg, 1)
 				break waiting
 			}
 		}

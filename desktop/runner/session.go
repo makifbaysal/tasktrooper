@@ -262,7 +262,7 @@ func (s *runnerServer) prepareRun(p claudeRunParams) (preparedRun, *rpcError) {
 	return preparedRun{
 		dir:     dir,
 		args:    args,
-		prompt:  p.Prompt,
+		prompt:  claudePrompt(p),
 		mcp:     mcp,
 		env:     env,
 		timeout: time.Duration(p.TimeoutMS) * time.Millisecond,
@@ -292,10 +292,14 @@ func claudeArgs(p claudeRunParams) ([]string, *rpcError) {
 	// answers the CLI's own question card and the pod never sees its answer, so
 	// a question asked through it is lost. The MCP ask_user is the one the pod
 	// carries back to the human, and with this it is the only way to ask.
-	args := []string{
-		"--print", "--output-format", "stream-json", "--verbose",
-		"--setting-sources", "project,local",
-		"--disallowedTools", "AskUserQuestion",
+	args := []string{"--print", "--output-format", "stream-json", "--verbose"}
+	if namesNoNativeTool(p.Tools) {
+		args = append(args, noToolArgs...)
+	} else {
+		args = append(args,
+			"--setting-sources", "project,local",
+			"--disallowedTools", "AskUserQuestion",
+		)
 	}
 
 	if p.Model != "" {
@@ -570,12 +574,23 @@ func spawnClaude(ctx context.Context, c *call, dir string, args []string, prompt
 		return nil, failure(codeNotReady, "%v", err)
 	}
 	cmd.Dir = dir
+	if hasNoNativeTool(args) {
+		scratch, scratchErr := os.MkdirTemp("", "tt-claude-empty-")
+		if scratchErr != nil {
+			return nil, failure(codeInternal, "could not create an empty directory for the session: %v", scratchErr)
+		}
+		defer func() { _ = os.RemoveAll(scratch) }()
+		cmd.Dir = scratch
+	}
 	// The caller's extra environment EXTENDS this process's and comes last:
 	// os/exec keeps the FINAL occurrence of a repeated name, so a value the
 	// control plane sent wins over an inherited one deterministically instead of
 	// depending on what a given libc does with a duplicate. What may be in it at
 	// all is checkEnv's business, not this function's.
 	cmd.Env = agentEnv(env)
+	if hasNoNativeTool(args) {
+		cmd.Env = noToolEnv()
+	}
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

@@ -50,6 +50,8 @@ import { SettingsStore } from "./config/settings.js";
 import { checkWorkspace, pickDirectory, pickWorkspace, reveal } from "./config/workspace.js";
 import { applicationMenuTemplate } from "./app-menu.js";
 import { registerIpc, type IpcServices } from "./ipc.js";
+import { ReflectionConsentStore } from "./config/reflection-consent.js";
+import { confirmReflection } from "./reflection-dialog.js";
 import { confirmMcpServer } from "./keys/consent.js";
 import { KeyService } from "./keys/keys.js";
 import { KeysWindow } from "./keys/window.js";
@@ -148,12 +150,14 @@ const providerStore = new ProviderStore(app.getPath("userData"));
 const mcpServerStore = new SeededMcpServerStore(new McpServerStore(app.getPath("userData")), app.getPath("userData"), (line) =>
   console.warn(line),
 );
+const reflectionConsent = new ReflectionConsentStore(app.getPath("userData"));
 const runnerSupervisor = new RunnerSupervisor(new PairingStore(app.getPath("userData")), providerStore, {
   mcpServers: mcpServerStore,
   // The embedder is the local supervisor's and runs in both modes; the runner
   // only needs to know where it is.
   embeddings: () => (ACCOUNT_MODE_RUNS_EMBEDDER ? supervisor.embedderUrl() : Promise.resolve(null)),
   toolchainRuntime: () => toolchain.runtime(),
+  reflection: reflectionConsent,
 });
 
 /** The API-key window: this app's own page, the only one that may hand over a key. */
@@ -713,6 +717,21 @@ const services: IpcServices = {
   accountMcpRemove: (name: string) => keyService.removeMcp(name),
   accountMcpConsent: (request: McpServerSetRequest) => keyService.mcpConsent(request, { keepUnsent: true }),
   confirmMcpServer: (consent) => confirmMcpServer(shellWindow.window, consent),
+
+  accountReflectionState: () => {
+    const pairing = runnerSupervisor.pairingInfo();
+    return { paired: pairing !== null, accepted: reflectionConsent.accepted(pairing) };
+  },
+  accountReflectionPairing: () => runnerSupervisor.pairingInfo(),
+  accountReflectionAccept: (asked) => {
+    reflectionConsent.accept(asked, runnerSupervisor.pairingInfo());
+    runnerSupervisor.sendReflection();
+  },
+  accountReflectionWithdraw: () => {
+    reflectionConsent.withdraw();
+    runnerSupervisor.sendReflection();
+  },
+  confirmReflection: () => confirmReflection(shellWindow.window),
 
   keysList: () => keyService.list(),
   keysSet: (request: KeySetRequest) => keyService.set(request),

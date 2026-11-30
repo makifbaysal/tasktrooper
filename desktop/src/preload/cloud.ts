@@ -33,6 +33,7 @@ import type {
   LogLine,
   McpServersState,
   PreflightReport,
+  ReflectionConsentState,
   RemoteAccessState,
   RemoteBinaryDetection,
   RunnerPairingBundle,
@@ -183,6 +184,11 @@ const account: DesktopAccountHost = {
     set: (request: McpServerSetRequest) => call<McpServersState>(CLOUD_CHANNELS.accountMcpSet, request),
     remove: (name: string) => call<McpServersState>(CLOUD_CHANNELS.accountMcpRemove, { name }),
   },
+  reflection: {
+    get: () => call<ReflectionConsentState>(CLOUD_CHANNELS.accountReflectionGet),
+    accept: () => call<ReflectionConsentState>(CLOUD_CHANNELS.accountReflectionAccept),
+    withdraw: () => call<ReflectionConsentState>(CLOUD_CHANNELS.accountReflectionWithdraw),
+  },
 };
 
 const updates: DesktopUpdatesHost = {
@@ -264,7 +270,7 @@ const mode = syncString(CLOUD_CHANNELS.accountMode) === "account" ? "account" : 
 const host: DesktopHost = {
   ...(apiBase !== undefined ? { apiBase } : {}),
   ...(apiToken !== undefined ? { apiToken } : {}),
-  bridgeVersion: 11,
+  bridgeVersion: 12,
   mode,
   info: () => call<{ app: string; version: string; platform: string }>(CLOUD_CHANNELS.hostInfo),
   account,

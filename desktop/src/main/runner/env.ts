@@ -235,6 +235,11 @@ export function listeningMessage(): string {
   return `${JSON.stringify({ type: "listening" })}\n`;
 }
 
+/** Whether the person accepted reflection on this computer; the runner refuses one otherwise. */
+export function reflectionMessage(accepted: boolean): string {
+  return `${JSON.stringify({ type: "reflection", accepted })}\n`;
+}
+
 /**
  * The embedder's new address, as one control line: it binds an OS-assigned
  * port, so a restart moves it under a runner that is already attached.

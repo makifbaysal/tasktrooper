@@ -291,7 +291,7 @@ func (l *localChannel) dispatch(ctx context.Context, inst *executorProcess, call
 	switch {
 	case !localMethod.MatchString(call.Method):
 		handler = refuseLocal(failure(codeBadRequest, "method is not a method name"))
-	case strings.HasPrefix(call.Method, "board."):
+	case strings.HasPrefix(call.Method, "board."), strings.HasPrefix(call.Method, "reflect."):
 		handler = refuseLocal(failure(codeUnsupportedMethod, "%s is the cloud's to call, not the executor's", call.Method))
 	case call.Method == "cancel":
 	default:
