@@ -219,6 +219,7 @@ export const CLOUD_CHANNELS = {
    * wait for this computer, so the runner collects them now. Carries nothing.
    */
   runnerWake: "cloud:runner:wake",
+  runnerListening: "cloud:runner:listening",
 
   settingsGet: "cloud:settings:get",
   settingsSetPreferences: "cloud:settings:set-preferences",

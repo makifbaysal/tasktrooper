@@ -185,6 +185,11 @@ export interface DesktopRunnerHost {
    * them now. Account mode only; a runner that is not running ignores it.
    */
   wake(): Promise<void>;
+  /**
+   * The page is listening for that signal. Repeated every few minutes while
+   * it is: the runner then says hello rarely enough to let the cloud sleep.
+   */
+  wakeListening(): Promise<void>;
 
   logs(req?: HostLogsRequest): Promise<LogLine[]>;
   subscribeLogs(cb: (lines: LogLine[]) => void): () => void;
@@ -424,8 +429,9 @@ export interface DesktopHost {
    * 8: `remoteAccess` — the tunnel for the phone app (local mode only).
    * 9: `voice` — talking to an agent: speech to text and text to speech.
    * 10: `runner.wake()` — the page relays the cloud's wake signal.
+   * 11: `runner.wakeListening()` — the page reports it is listening for that signal.
    */
-  bridgeVersion: 10;
+  bridgeVersion: 11;
   /** Which world this page is in, read synchronously before the first render. */
   mode: AccountMode;
   account: DesktopAccountHost;

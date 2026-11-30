@@ -181,6 +181,7 @@ export interface IpcServices {
   pairingInfo(): RunnerPairingSummary | null;
   restartRunner(): Promise<HostRunnerSnapshot>;
   wakeRunner(): void;
+  runnerListening(): void;
 
   getSettings(): HostSettings;
   setPreferences(patch: HostPreferences): Promise<HostSettings>;
@@ -429,6 +430,9 @@ export function registerIpc(services: IpcServices, guard: SenderGuard): void {
   cloud(CLOUD_CHANNELS.runnerRestart, () => services.restartRunner());
   cloud(CLOUD_CHANNELS.runnerWake, () => {
     services.wakeRunner();
+  });
+  cloud(CLOUD_CHANNELS.runnerListening, () => {
+    services.runnerListening();
   });
 
   cloud(CLOUD_CHANNELS.settingsGet, () => services.getSettings());

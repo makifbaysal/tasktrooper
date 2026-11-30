@@ -763,6 +763,9 @@ const services: IpcServices = {
   wakeRunner: () => {
     if (accountMode()) runnerSupervisor.wake();
   },
+  runnerListening: () => {
+    if (accountMode()) runnerSupervisor.wakeListening();
+  },
 
   getSettings: (): HostSettings => {
     const { workspaceDir, launchAtLogin, autoConnect, notifications: prefs } = settingsStore.get();

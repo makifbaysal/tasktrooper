@@ -121,6 +121,10 @@ func (m *mailboxClient) postTries(ctx context.Context, path string, body []byte,
 
 type helloAnswer struct {
 	HelloIntervalSeconds int `json:"hello_interval_seconds"`
+	// IdleHelloIntervalSeconds, when larger, is enough while the desktop app
+	// is listening for the cloud's wake signal. 0 is a control plane that
+	// sends none.
+	IdleHelloIntervalSeconds int `json:"idle_hello_interval_seconds"`
 }
 
 func (m *mailboxClient) hello(ctx context.Context) (helloAnswer, error) {
@@ -166,10 +170,7 @@ func connectAndServe(ctx context.Context, cfg config, state *state) (time.Durati
 	if err != nil {
 		return 0, err
 	}
-	helloEvery := defaultHelloEvery
-	if ans.HelloIntervalSeconds > 0 {
-		helloEvery = time.Duration(ans.HelloIntervalSeconds) * time.Second
-	}
+	hellos := newHelloClock(ans, time.Now())
 
 	sessionCtx, endSession := context.WithCancel(ctx)
 	runner := newRunnerServer(cfg, state)
@@ -187,7 +188,7 @@ func connectAndServe(ctx context.Context, cfg config, state *state) (time.Durati
 		log.Info().Int64("streams", served.Load()).Msg("tunnel detached")
 	}()
 
-	helloTick := time.NewTicker(helloEvery)
+	helloTick := time.NewTicker(hellos.tick)
 	defer helloTick.Stop()
 
 	for {
@@ -207,16 +208,65 @@ func connectAndServe(ctx context.Context, cfg config, state *state) (time.Durati
 			}(c)
 		}
 
-		select {
-		case <-ctx.Done():
-			return time.Since(connectedAt), nil
-		case <-state.wakeChan():
-		case <-helloTick.C:
-			if _, err := client.hello(ctx); err != nil {
-				return time.Since(connectedAt), err
+	waiting:
+		for {
+			select {
+			case <-ctx.Done():
+				return time.Since(connectedAt), nil
+			case <-state.wakeChan():
+				break waiting
+			case <-helloTick.C:
+				if !hellos.due(time.Now(), state.takeListening()) {
+					continue
+				}
+				if _, err := client.hello(ctx); err != nil {
+					return time.Since(connectedAt), err
+				}
+				break waiting
 			}
 		}
 	}
+}
+
+// helloClock decides when to say hello. A hello wakes a cloud that may be
+// asleep, so while the desktop app reports (the "listening" control line) that
+// it would relay a wake signal, idle is enough. Without that report, calls are
+// only found by asking, every `every`.
+type helloClock struct {
+	every time.Duration
+	idle  time.Duration
+	tick  time.Duration
+	// last is wall clock: a Go timer stops while the computer sleeps, and
+	// the control plane's clock does not.
+	last time.Time
+	// deaf is awake time since the last hello or listening report. Counted in
+	// ticks, so a night asleep is not mistaken for a page that went away.
+	deaf time.Duration
+}
+
+func newHelloClock(ans helloAnswer, now time.Time) *helloClock {
+	c := &helloClock{every: defaultHelloEvery, tick: time.Minute, last: now.Round(0)}
+	if ans.HelloIntervalSeconds > 0 {
+		c.every = time.Duration(ans.HelloIntervalSeconds) * time.Second
+	}
+	c.idle = max(c.every, time.Duration(ans.IdleHelloIntervalSeconds)*time.Second)
+	c.tick = min(c.every, c.tick)
+	return c
+}
+
+// due is asked once per tick; a true answer is the hello being said.
+func (c *helloClock) due(now time.Time, listening bool) bool {
+	now = now.Round(0)
+	c.deaf += c.tick
+	if listening {
+		c.deaf = 0
+	}
+	if c.deaf < c.every && now.Sub(c.last) < c.idle {
+		return false
+	}
+	c.deaf = 0
+	c.last = now
+	return true
 }
 
 // serveMailboxCall runs one collected call against this program's own

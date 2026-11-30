@@ -183,8 +183,9 @@ computer (method, path, query, headers, body) and signals the computer; the
 desktop app passes the signal on as a `wake` control line. The runner then:
 
 1. `POST <runner_url>hello` — at start, after every reconnect and at the
-   interval the answer names (`hello_interval_seconds`); it is what keeps this
-   computer counted as attached.
+   interval the answer names; it is what keeps this computer counted as
+   attached. `hello_interval_seconds` normally, `idle_hello_interval_seconds`
+   while the app reports it is listening for the wake signal (`helloClock`).
 2. `POST <runner_url>calls/claim` — at start, on every `wake` and every hello.
    There is no poll: an idle computer costs the cloud nothing.
 3. Each claimed call is served by this program's own `http.Handler`, into a
@@ -1502,10 +1503,13 @@ runner's whole life and ends it first in `stop()`.
 ```json
 {"type":"preflight","report":{ … }}
 {"type":"wake"}
+{"type":"listening"}
 ```
 
 `wake` is the cloud's signal that calls are waiting: the runner claims at
-once.
+once. `listening` is the app saying, every few minutes, that it would hear
+that signal: while it keeps coming, hellos happen at the control plane's idle
+interval instead of the short one.
 
 A control line this build does not understand is logged and skipped. The tunnel
 is the valuable thing this process holds; tearing it down over an unknown

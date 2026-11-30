@@ -60,6 +60,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -730,6 +731,8 @@ func readControl(ctx context.Context, r *bufio.Reader, state *state) {
 			log.Debug().Str("url", trimmed).Msg("embeddings base url updated")
 		case "wake":
 			state.wake()
+		case "listening":
+			state.setListening()
 		default:
 			log.Warn().Str("type", msg.Type).Msg("ignoring an unknown control message")
 		}
@@ -777,6 +780,9 @@ type state struct {
 	// wakeups is how the desktop app, told by the cloud's signal that calls
 	// are waiting, has this runner collect them now.
 	wakeups chan struct{}
+	// listening is set by the desktop app while its page is listening for
+	// that signal, and taken by each hello decision (helloClock).
+	listening atomic.Bool
 }
 
 func newState() *state {
@@ -789,6 +795,10 @@ func (s *state) wake() {
 	default:
 	}
 }
+
+func (s *state) setListening() { s.listening.Store(true) }
+
+func (s *state) takeListening() bool { return s.listening.Swap(false) }
 
 func (s *state) wakeChan() <-chan struct{} { return s.wakeups }
 
