@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
+	"github.com/makifbaysal/tasktrooper/server/internal/platform/childenv"
 )
 
 const (
@@ -116,7 +117,7 @@ func (s *Service) deployBatchLocal(ctx context.Context, r domain.Release) (domai
 	}
 
 	logPath := filepath.Join(s.dataDir, "releases", r.ID.String()+".log")
-	env := append(os.Environ(),
+	env := append(childenv.WithoutServer(os.Environ()),
 		"RELEASE_VERSION="+r.Version,
 		"RELEASE_TAG="+r.Tag,
 		"RELEASE_COMMIT="+r.CommitSHA,

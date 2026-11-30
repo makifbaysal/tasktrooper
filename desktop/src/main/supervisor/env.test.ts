@@ -14,7 +14,7 @@ vi.mock("node:fs", () => ({
   realpathSync: (p: string) => p.replace(/^\/multishell\/\d+\//, "/fnm/default/"),
 }));
 
-const { agentServerEnv, childEnv, spawnFingerprint } = await import("./env.js");
+const { agentServerEnv, agentServerStdin, childEnv, spawnFingerprint } = await import("./env.js");
 const { APPIUM_BASE_URL } = await import("../services/detect.js");
 
 const report = (extra: PreflightReport["items"] = []): PreflightReport => ({
@@ -32,8 +32,6 @@ const env = (extra: PreflightReport["items"] = [], embeddingsBaseURL?: string): 
     preflight: report(extra),
     dataDir: "/userData/data",
     postgresCacheDir: "/userData/postgres-bin",
-    apiToken: "token-1",
-    mcpSecretsKey: "key-1",
     ...(embeddingsBaseURL !== undefined ? { embeddingsBaseURL } : {}),
   });
 
@@ -45,8 +43,6 @@ describe("agentServerEnv", () => {
       preflight: report(),
       dataDir: "/d",
       postgresCacheDir: "/p",
-      apiToken: "t",
-      mcpSecretsKey: "k",
       appVersion: "0.3.13",
     });
     expect(withVersion.TASKTROOPER_APP_VERSION).toBe("0.3.13");
@@ -76,10 +72,29 @@ describe("agentServerEnv", () => {
     expect(env().DATABASE_URL).toBeUndefined();
   });
 
-  it("carries the generated secrets and the data directories", () => {
+  /** The environment block and argv of a running process are readable by every process of the same user. */
+  it("announces the secrets on stdin and puts none in the environment", () => {
+    vi.stubEnv("SERVER_API_KEY", "from-the-shell");
+    vi.stubEnv("MCP_SECRETS_KEY", "from-the-shell");
+    try {
+      const e = env();
+      expect(e.SECRETS_ON_STDIN).toBe("1");
+      expect(e).not.toHaveProperty("SERVER_API_KEY");
+      expect(e).not.toHaveProperty("MCP_SECRETS_KEY");
+      expect(Object.values(e)).not.toContain("from-the-shell");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("writes the secrets as one line, whatever characters they hold", () => {
+    const line = agentServerStdin({ apiToken: 'a"\n$`b', mcpSecretsKey: "k+/=" });
+    expect(line.indexOf("\n")).toBe(line.length - 1);
+    expect(JSON.parse(line)).toEqual({ server_api_key: 'a"\n$`b', mcp_secrets_key: "k+/=" });
+  });
+
+  it("carries the data directories", () => {
     const e = env();
-    expect(e.SERVER_API_KEY).toBe("token-1");
-    expect(e.MCP_SECRETS_KEY).toBe("key-1");
     expect(e.DATA_DIR).toBe("/userData/data");
     expect(e.EMBEDDED_POSTGRES_CACHE_DIR).toBe("/userData/postgres-bin");
     expect(e.ALLOWED_ROOTS).toBe("*");
@@ -167,7 +182,6 @@ describe("agentServerEnv", () => {
       // see "hands the backend the bundled role catalog path".
       expect(e.AGENT_CATALOG_REPO).toBe("/catalog");
       expect(e.PORT).toBe("0");
-      expect(e.SERVER_API_KEY).toBe("token-1");
     } finally {
       vi.unstubAllEnvs();
     }
@@ -323,8 +337,6 @@ describe("the backend's environment with what the toolchain installed", () => {
       preflight: report(),
       dataDir: "/userData/data",
       postgresCacheDir: "/userData/postgres-bin",
-      apiToken: "token-1",
-      mcpSecretsKey: "key-1",
       toolchainRuntime: { pathDirs: ["/Users/me/.local/bin", `${keg}/bin`], javaHome: `${keg}/libexec/openjdk.jdk/Contents/Home` },
     });
     const before = (childEnv(report()).PATH ?? "").split(":");

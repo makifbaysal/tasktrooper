@@ -30,6 +30,8 @@ export interface ChildSpec {
    * a child that watches its stdin (the backend, via SHUTDOWN_ON_STDIN_CLOSE).
    */
   stdinPipe?: boolean;
+  /** Written to that pipe first, on every start: the child's secrets. */
+  stdinLine?: string;
   /** Restart on an unexpected exit. False for one-shot children (none today). */
   restart: boolean;
 }
@@ -190,6 +192,7 @@ export class SupervisedChild extends EventEmitter<ChildEvents> {
       }
       // The child exiting first turns the eventual end() into EPIPE.
       proc.stdin?.on("error", () => undefined);
+      if (this.#spec.stdinLine !== undefined) proc.stdin?.write(this.#spec.stdinLine);
       this.#stopping = false;
       this.#startedAt = Date.now();
       this.#exitedAt = undefined;

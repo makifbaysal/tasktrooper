@@ -22,7 +22,9 @@ import (
 )
 
 const (
-	user     = "tasktrooper"
+	user = "tasktrooper"
+	// password is the one in the source. A cluster at rest has it; a running
+	// one does not, where sessionPassword can replace it.
 	password = "tasktrooper"
 	dbName   = "tasktrooper"
 
@@ -68,14 +70,38 @@ func StartCluster(ctx context.Context, opts Options) (string, func(), error) {
 	}
 
 	backupDir := filepath.Join(dataDir, preDropTenancyBackup)
+	unlock, err := lockCluster(dataDir)
+	if err != nil {
+		return "", nil, err
+	}
+	started := false
+	defer func() {
+		if !started {
+			unlock()
+		}
+	}()
+
 	if port, ok := liveCluster(ctx, pgData); ok {
 		// Copying the files of a running cluster would not be a backup.
 		if !backupSettled(pgData, backupDir) {
 			log.Warn().Str("data_dir", pgData).
 				Msg("postgres is already running on this data directory, so no copy was taken before migration 133")
 		}
-		log.Info().Uint32("port", port).Msg("reusing the embedded postgres already running on this data directory")
-		return dsn(port), func() { stopAdopted(cacheDir, pgData, runPgCtl) }, nil
+		if accepts(ctx, port, password) {
+			log.Info().Uint32("port", port).Msg("reusing the embedded postgres already running on this data directory")
+			started = true
+			return dsn(port, password), func() {
+				stopAdopted(cacheDir, pgData, runPgCtl)
+				unlock()
+			}, nil
+		}
+		// Left behind by a server that was killed, with a password only that
+		// process knew. Nothing can be using it: the lock is ours.
+		log.Info().Uint32("port", port).Msg("restarting the embedded postgres a killed server left running")
+		stopAdopted(cacheDir, pgData, runPgCtl)
+		if _, still := liveCluster(ctx, pgData); still {
+			return "", nil, fmt.Errorf("postgres is still running on %s after a server that did not stop cleanly; stop that process and start again", pgData)
+		}
 	}
 	// A dead postmaster.pid blocks pg_ctl, which is how a crash turns into a
 	// desktop that never starts again.
@@ -106,7 +132,8 @@ func StartCluster(ctx context.Context, opts Options) (string, func(), error) {
 		log.Warn().Err(err).Str("cache_dir", cacheDir).Msg("could not mark the postgres binaries as extracted; they will be extracted again")
 	}
 
-	pg := embedded.NewDatabase(clusterConfig(port, pgData, cacheDir, runtimeDir))
+	pass := sessionPassword(ctx, cacheDir, pgData, fresh, downloaded)
+	pg := embedded.NewDatabase(clusterConfig(port, pgData, cacheDir, runtimeDir).Password(pass))
 
 	if err := pg.Start(); err != nil {
 		return "", nil, wrapStartError(err)
@@ -121,7 +148,12 @@ func StartCluster(ctx context.Context, opts Options) (string, func(), error) {
 	}
 	log.Info().Uint32("port", port).Str("data_dir", pgData).Msg("embedded postgres started")
 
-	return dsn(port), func() {
+	started = true
+	return dsn(port, pass), func() {
+		defer unlock()
+		if pass != password {
+			restorePassword(port, pass)
+		}
 		if err := pg.Stop(); err != nil {
 			log.Error().Err(err).Msg("embedded postgres stop failed")
 		}
@@ -209,7 +241,7 @@ func stopAdopted(cacheDir, pgData string, run func(ctx context.Context, name str
 	log.Info().Msg("stopped the adopted embedded postgres")
 }
 
-func dsn(port uint32) string {
+func dsn(port uint32, password string) string {
 	return fmt.Sprintf("postgres://%s:%s@127.0.0.1:%d/%s?sslmode=disable", user, password, port, dbName)
 }
 

@@ -328,7 +328,7 @@ flowchart LR
 ```
 
 - **Local only.** The desktop generates one bearer token, passes it to the
-  server as `SERVER_API_KEY` and to the page; the listener binds `127.0.0.1`.
+  server on its stdin and to the page; the listener binds `127.0.0.1`.
 - **The desktop is the backend's supervisor.** It spawns `agent-server` with
   `PORT=0`, reads the `LISTENING` line, polls `/health`, then opens the window.
 - **The server owns its database.** Empty `DATABASE_URL` means it starts its

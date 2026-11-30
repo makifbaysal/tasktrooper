@@ -32,7 +32,7 @@ import { SupervisedChild, type ChildSpec } from "./child.js";
 import { ChildRegistry, reapWithin } from "./reaper.js";
 import { parseEmbedderListening } from "./embedder-log.js";
 import { LogStore } from "./log-buffer.js";
-import { agentServerEnv, childEnv, spawnFingerprint } from "./env.js";
+import { agentServerEnv, agentServerStdin, childEnv, spawnFingerprint } from "./env.js";
 import { parseServerListening, renderServerLine, serverLineLevel } from "./server-log.js";
 import type { ToolchainRuntime } from "../toolchain/runtime-env.js";
 
@@ -575,13 +575,12 @@ export class Supervisor extends EventEmitter<SupervisorEvents> {
         command: server.path,
         args: [],
         stdinPipe: true,
+        stdinLine: agentServerStdin({ apiToken: secrets.api_token, mcpSecretsKey: secrets.mcp_secrets_key }),
         env: agentServerEnv({
           preflight: report,
           ...optionalRuntime(this.#toolchainRuntime()),
           dataDir: dataDir(),
           postgresCacheDir: postgresCacheDir(),
-          apiToken: secrets.api_token,
-          mcpSecretsKey: secrets.mcp_secrets_key,
           appVersion: app.getVersion(),
           ...(embeddingsBaseURL !== null ? { embeddingsBaseURL } : {}),
         }),

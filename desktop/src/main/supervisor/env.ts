@@ -10,14 +10,14 @@ import { withRuntime, type ToolchainRuntime } from "../toolchain/runtime-env.js"
 /**
  * What the children are started with.
  *
- * The backend reads its whole configuration from its environment and scrubs the
- * secrets out of its own `environ` once it has, which is why this is env and
- * not a pipe: on macOS a same-user process can read another's environment
- * through KERN_PROCARGS2, and the window where that matters is the window
- * before the backend has read and cleared it.
+ * The backend reads its configuration from its environment, except its two
+ * secrets: those are one JSON line on its stdin (`agentServerStdin`), announced
+ * by `SECRETS_ON_STDIN=1`. A process of the same user can read another's
+ * INITIAL environment and argv for as long as it lives, whatever the process
+ * unsets later, and everything an agent starts is a process of the same user.
  *
- * No shell is involved on any path. Values go from the Keychain into `spawn`'s
- * env as bytes, so a `$` or a backtick in any of them is a `$` or a backtick.
+ * No shell is involved on any path, so a `$` or a backtick in a value is a `$`
+ * or a backtick.
  */
 
 /** The CLIs a child may exec by path, whose directories its PATH must reach. */
@@ -90,6 +90,7 @@ export const SERVER_CONTRACT_KEYS = [
   "DATABASE_URL",
   "PORT",
   "SHUTDOWN_ON_STDIN_CLOSE",
+  "SECRETS_ON_STDIN",
   "DATA_DIR",
   "CONFIG_PATH",
   "SERVER_API_KEY",
@@ -116,10 +117,6 @@ export interface AgentServerEnvInputs {
   dataDir: string;
   /** Where zonky's Postgres binaries are downloaded and extracted. */
   postgresCacheDir: string;
-  /** `SERVER_API_KEY`: the bearer the UI sends, generated once per install. */
-  apiToken: string;
-  /** `MCP_SECRETS_KEY`: stable for the life of the install, or stored rows stop decrypting. */
-  mcpSecretsKey: string;
   /** The embedder child's resolved loopback URL, when it has bound one. */
   embeddingsBaseURL?: string;
   /** What the toolchain installed outside every PATH; see `childEnv`. */
@@ -163,10 +160,9 @@ export function agentServerEnv(inputs: AgentServerEnvInputs): NodeJS.ProcessEnv 
     ...inherited,
     PORT: "0",
     SHUTDOWN_ON_STDIN_CLOSE: "1",
+    SECRETS_ON_STDIN: "1",
     DATA_DIR: toEnvPath(inputs.dataDir)!,
     EMBEDDED_POSTGRES_CACHE_DIR: toEnvPath(inputs.postgresCacheDir)!,
-    SERVER_API_KEY: inputs.apiToken,
-    MCP_SECRETS_KEY: inputs.mcpSecretsKey,
     ...(inputs.appVersion ? { TASKTROOPER_APP_VERSION: inputs.appVersion } : {}),
     ALLOWED_ROOTS: process.env.TASKTROOPER_ALLOWED_ROOTS ?? "*",
     ...(claude?.status === "ok" && claude.path ? { CLAUDE_CODE_BIN: toEnvPath(claude.path) } : {}),
@@ -187,6 +183,20 @@ export function agentServerEnv(inputs: AgentServerEnvInputs): NodeJS.ProcessEnv 
       ? { MOBILE_APPIUM_HUB_URL: APPIUM_BASE_URL, APPIUM_BIN: toEnvPath(appium.path) }
       : {}),
   };
+}
+
+/**
+ * The line the backend reads from its stdin before anything else; see
+ * `server/cmd/agent-server/stdin.go`. The pipe stays open behind it, because its
+ * closing is what asks the backend to stop.
+ */
+export function agentServerStdin(secrets: {
+  /** `SERVER_API_KEY`: the bearer the UI sends, generated once per install. */
+  apiToken: string;
+  /** `MCP_SECRETS_KEY`: stable for the life of the install, or stored rows stop decrypting. */
+  mcpSecretsKey: string;
+}): string {
+  return `${JSON.stringify({ server_api_key: secrets.apiToken, mcp_secrets_key: secrets.mcpSecretsKey })}\n`;
 }
 
 /**

@@ -75,6 +75,11 @@ runtime (`src/main/account/mode.ts`, persisted as `mode` in `settings.json`):
   (`server/internal/adapter/local/appiumhub`). The preflight still detects
   Appium and its drivers; do not bring back an appium child or a "does anything
   use mobile" poll — only the backend sees the calls that need the hub.
+- **Secrets for the backend go on its stdin, nowhere else.** One JSON line
+  (`supervisor/env.ts#agentServerStdin`) on every spawn, announced by
+  `SECRETS_ON_STDIN=1`; the pipe stays open, its closing is still "stop". Never
+  argv or an environment block: both stay readable to every process of the same
+  user. The API key is new on every launch (`secrets.ts#forLaunch`).
 - **`mcp_secrets_key` must never be regenerated** on an install that has stored
   provider credentials — they are encrypted with it.
 - **`src/shared/` may not import Electron or Node.** Enforced by eslint.

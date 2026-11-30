@@ -25,7 +25,7 @@ vi.mock("electron", () => ({
   },
 }));
 
-const { SecretStore, SecretStoreLockedError, SecretStoreUnavailableError, asSecrets } = await import("./secrets.js");
+const { SecretStore, SecretStoreLockedError, SecretStoreUnavailableError, asSecrets, forLaunch } = await import("./secrets.js");
 
 /**
  * The parser is the whole of the file's contract with its own past: a
@@ -64,6 +64,15 @@ describe("asSecrets", () => {
     ]) {
       expect(asSecrets(raw), JSON.stringify(raw) ?? "undefined").toBeNull();
     }
+  });
+});
+
+describe("forLaunch", () => {
+  it("replaces the API key every time and never the key that stored rows are encrypted with", () => {
+    const stored = { api_token: "stored", mcp_secrets_key: "k", created_at: "" };
+    const [a, b] = [forLaunch(stored), forLaunch(stored)];
+    expect(new Set([a.api_token, b.api_token, "stored"]).size).toBe(3);
+    expect([a.mcp_secrets_key, b.mcp_secrets_key]).toEqual(["k", "k"]);
   });
 });
 

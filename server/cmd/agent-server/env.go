@@ -30,7 +30,7 @@ func shutdownGraceFromEnv(getenv func(string) string) time.Duration {
 }
 
 type localConfig struct {
-	Options runtime.Options
+	Options        runtime.Options
 	PostgresDSN    string
 	PostgresBinDir string
 	ShutdownGrace  time.Duration
@@ -66,11 +66,12 @@ func optionsFromEnv(getenv func(string) string) (localConfig, error) {
 	dsn := strings.TrimSpace(getenv("DATABASE_URL"))
 	return localConfig{
 		Options: runtime.Options{
-			ConfigPath:  configPath,
-			DataDir:     dataDir,
-			Port:        port,
-			APIKey:      apiKey,
-			PostgresDSN: dsn,
+			ConfigPath:        configPath,
+			DataDir:           dataDir,
+			Port:              port,
+			APIKey:            apiKey,
+			SecretsKey:        getenv("MCP_SECRETS_KEY"),
+			PostgresDSN:       dsn,
 			LazyMCP:           true,
 			CORSOrigins:       corsOriginsFromEnv(getenv("CORS_ORIGINS")),
 			EmbeddingsBaseURL: strings.TrimSpace(getenv("EMBEDDINGS_BASE_URL")),

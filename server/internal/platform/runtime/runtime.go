@@ -255,6 +255,9 @@ type Options struct {
 	// APIKey is the bearer token every request must carry, kept out of
 	// config.yml so it can be scrubbed after boot and re-applied on reload.
 	APIKey string
+	// SecretsKey is the MCP_SECRETS_KEY value. Empty falls back to the
+	// environment.
+	SecretsKey string
 	// CORSOrigins are the origins allowed to call this server: the UI is
 	// cross-origin from it in both the desktop bundle (app://tasktrooper) and
 	// a checkout (the Vite dev server).
@@ -386,7 +389,11 @@ func (e *engine) remoteAccessService() *remoteaccess.Service {
 	return remoteaccess.New(pgstore.NewRemoteAccessStore(e.pgDB), version)
 }
 
-func (e *engine) initSecretsCipher() {
+func (e *engine) initSecretsCipher(secretsKey string) {
+	if secretsKey != "" {
+		e.secretsCipher, e.secretsCipherErr = secrets.NewCipherFromSecret(secretsKey)
+		return
+	}
 	e.secretsCipher, e.secretsCipherErr = secrets.NewCipherFromEnv()
 }
 
@@ -485,7 +492,7 @@ func Run(ctx context.Context, opts Options) (*Server, error) {
 	// takes MCP_SECRETS_KEY, otherwise re-read on every reload. buildHandler
 	// starts the job worker and board dispatcher, so an agent-run child can
 	// exist right after — it must never exist while the secrets are reachable.
-	e.initSecretsCipher()
+	e.initSecretsCipher(opts.SecretsKey)
 	scrubProcessSecrets()
 	if err := denyProcEnvironReads(); err != nil {
 		// Not fatal: the scrubs above still hold; a /proc reader only sees what

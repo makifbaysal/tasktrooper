@@ -141,6 +141,26 @@ func TestAPreviewRunsWithoutThePersonsGitHubLogin(t *testing.T) {
 	assert.Regexp(t, `^1\|\|/dev/null/`, logs[0])
 }
 
+func TestAPreviewGetsNoneOfTheServersOwnVariables(t *testing.T) {
+	t.Setenv("SERVER_API_KEY", "must-not-reach-the-app-under-test")
+	t.Setenv("MCP_SECRETS_KEY", "must-not-reach-the-app-under-test")
+	t.Setenv("DATA_DIR", "/the/live/data")
+	t.Setenv("PREVIEW_OWN_VAR", "kept")
+	svc := newTestService(t, t.TempDir())
+	repositoryID, taskID := uuid.New(), uuid.New()
+	_, err := svc.Start(context.Background(), repositoryID, taskID, `echo "[$SERVER_API_KEY|$MCP_SECRETS_KEY|$DATA_DIR|$PREVIEW_OWN_VAR]"; sleep 30`)
+	require.NoError(t, err)
+	t.Cleanup(svc.Close)
+
+	var logs []string
+	require.Eventually(t, func() bool {
+		p, _ := svc.Status(repositoryID, taskID)
+		logs = p.LogTail
+		return len(logs) > 0
+	}, 3*time.Second, 20*time.Millisecond)
+	assert.Equal(t, "[|||kept]", logs[0])
+}
+
 func TestStatusAndStopIgnoreAnotherRepositorysTask(t *testing.T) {
 	svc := newTestService(t, t.TempDir())
 	repositoryID, taskID := uuid.New(), uuid.New()
