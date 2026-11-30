@@ -80,8 +80,9 @@ func runGit(ctx context.Context, root string, args ...string) ([]byte, error) {
 	defer cancel()
 	// Without --no-optional-locks, status refreshes the index under index.lock
 	// and can make the pull that runs beside an index pass fail.
-	argv := append([]string{"--no-optional-locks", "-C", root}, args...)
-	return exec.CommandContext(ctx, "git", argv...).Output()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks"}, args...)...)
+	cmd.Dir = root
+	return cmd.Output()
 }
 
 // parsePorcelainZ reads `git status --porcelain -z`. --no-renames should keep

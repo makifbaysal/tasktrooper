@@ -2,12 +2,17 @@ package mapper
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 )
+
+const gitignoreName = ".gitignore"
 
 var defaultIgnoreDirs = map[string]struct{}{
 	".git":         {},
@@ -43,13 +48,11 @@ func Walk(root string, opts WalkOptions) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve walk root: %w", err)
 	}
-	info, err := os.Stat(absRoot)
+	dir, err := os.OpenRoot(absRoot)
 	if err != nil {
-		return nil, fmt.Errorf("stat walk root: %w", err)
+		return nil, fmt.Errorf("open walk root: %w", err)
 	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("walk root is not a directory")
-	}
+	defer dir.Close()
 
 	var gitignore []string
 	if opts.UseGitignore {
@@ -73,19 +76,19 @@ func Walk(root string, opts WalkOptions) ([]string, error) {
 			return nil, nil
 		}
 		start = filepath.Join(absRoot, filepath.FromSlash(sub))
-		info, statErr := os.Lstat(start)
-		if os.IsNotExist(statErr) {
-			return nil, nil
-		}
-		if statErr != nil {
-			return nil, fmt.Errorf("stat walk subdir: %w", statErr)
-		}
 		direct, linkErr := reachedWithoutSymlink(absRoot, filepath.Dir(start), path.Dir(sub))
 		if linkErr != nil {
 			return nil, fmt.Errorf("resolve walk subdir: %w", linkErr)
 		}
 		if !direct {
 			return nil, nil
+		}
+		info, statErr := dir.Lstat(filepath.FromSlash(sub))
+		if os.IsNotExist(statErr) {
+			return nil, nil
+		}
+		if statErr != nil {
+			return nil, fmt.Errorf("stat walk subdir: %w", statErr)
 		}
 		// A symlink at the prefix itself is listed, as the full walk lists it,
 		// and never followed.
@@ -138,14 +141,17 @@ func GitignorePatterns(root string) ([]string, error) {
 }
 
 func loadGitignore(root string) ([]string, error) {
-	return loadIgnoreFile(root, ".gitignore")
+	return loadIgnoreFile(root, gitignoreName)
 }
 
 func loadIgnoreFile(root, name string) ([]string, error) {
-	path := filepath.Join(root, name)
-	f, err := os.Open(path)
+	f, err := workspace.OpenContained(root, name)
 	if err != nil {
 		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		// git does not read a linked .gitignore either.
+		if name == gitignoreName && errors.Is(err, workspace.ErrOutsideRoot) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("open %s: %w", name, err)

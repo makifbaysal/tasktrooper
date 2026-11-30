@@ -2,7 +2,6 @@ package mapper
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -43,11 +42,9 @@ func (s *Service) ExpandTree(root, prefix string, maxDepth int) (string, error) 
 // so the containment check is the only thing standing between a "read code
 // structure" tool and an arbitrary file reader. It lives here as well as in the
 // calling tool because this is the sink: any future caller that forgets the
-// check still cannot escape the root.
-//
-// The sibling render paths (BuildSkeleton, BuildPackageSummary) feed
-// extractFileSkeleton with paths Walk produced from the root itself, so they
-// are already confined by construction and pay nothing for this.
+// check still cannot escape the root. extractFileSkeleton confines the read
+// itself for the sibling render paths, whose paths come from Walk: a listed
+// entry can be a link, and repository content chose where it points.
 func (s *Service) FileSkeleton(root, relPath string) (FileSkeleton, error) {
 	if !s.cfg.Enabled {
 		return FileSkeleton{}, nil
@@ -56,7 +53,15 @@ func (s *Service) FileSkeleton(root, relPath string) (FileSkeleton, error) {
 	if err != nil {
 		return FileSkeleton{}, err
 	}
-	return s.extractFileSkeleton(fullPath, relPath)
+	absRoot, err := filepath.Abs(strings.TrimSpace(root))
+	if err != nil {
+		return FileSkeleton{}, fmt.Errorf("resolve root: %w", err)
+	}
+	fileRel, err := filepath.Rel(absRoot, fullPath)
+	if err != nil {
+		return FileSkeleton{}, fmt.Errorf("resolve skeleton file: %w", err)
+	}
+	return s.extractFileSkeleton(absRoot, fileRel, relPath)
 }
 
 func (s *Service) BuildTree(root string) (string, error) {
@@ -154,7 +159,7 @@ func (s *Service) renderSkeletons(root string, paths []string) string {
 		if !isSkeletonPath(rel) {
 			continue
 		}
-		sk, err := s.extractFileSkeleton(filepath.Join(root, rel), rel)
+		sk, err := s.extractFileSkeleton(root, rel, rel)
 		if err != nil || len(sk.Symbols) == 0 && sk.Doc == "" && sk.Package == "" {
 			continue
 		}
@@ -171,8 +176,8 @@ func (s *Service) renderSkeletons(root string, paths []string) string {
 	return strings.Join(sections, "\n\n")
 }
 
-func (s *Service) extractFileSkeleton(fullPath, relPath string) (FileSkeleton, error) {
-	content, err := os.ReadFile(fullPath)
+func (s *Service) extractFileSkeleton(root, fileRel, relPath string) (FileSkeleton, error) {
+	content, err := workspace.ReadFileContained(root, fileRel)
 	if err != nil {
 		return FileSkeleton{}, fmt.Errorf("read skeleton file: %w", err)
 	}

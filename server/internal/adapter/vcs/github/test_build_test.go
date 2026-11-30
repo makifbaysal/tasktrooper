@@ -589,3 +589,50 @@ func TestDispatchWorkflowInputsPostsRefAndInputs(t *testing.T) {
 		t.Fatalf("body = %v", got)
 	}
 }
+
+func TestExtractZipWritesNothingThroughALinkAlreadyInTheDestination(t *testing.T) {
+	parent := t.TempDir()
+	dest, outside := filepath.Join(parent, "out ü"), filepath.Join(parent, "outside")
+	for _, dir := range []string{dest, outside} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	victim := filepath.Join(outside, "victim.txt")
+	if err := os.WriteFile(victim, []byte("kept"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dest, "dir")); err != nil {
+		t.Skipf("this host cannot create links: %v", err)
+	}
+	if err := os.Symlink(victim, filepath.Join(dest, "file.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"dir/new.txt", "dir/deeper/new.txt", "file.txt"} {
+		zipPath := filepath.Join(parent, "a.zip")
+		if err := os.WriteFile(zipPath, buildZip(t, zipEntry{name: name, body: "replaced"}), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if files, err := extractZip(zipPath, dest); err == nil {
+			t.Errorf("%s was extracted through a link: %v", name, files)
+		}
+	}
+	if got, _ := os.ReadFile(victim); string(got) != "kept" {
+		t.Errorf("a file outside the destination was overwritten: %q", got)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 1 {
+		t.Errorf("files were created outside the destination: %v", entries)
+	}
+}
+
+func TestExtractZipWritesTopLevelAndDottedNames(t *testing.T) {
+	parent := t.TempDir()
+	zipPath := filepath.Join(parent, "a.zip")
+	if err := os.WriteFile(zipPath, buildZip(t, zipEntry{name: "app..v1.aab", body: "x"}, zipEntry{name: "./a/ü b.txt", body: "y"}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, err := extractZip(zipPath, filepath.Join(parent, "out"))
+	if err != nil || len(files) != 2 {
+		t.Fatalf("files = %v, err = %v", files, err)
+	}
+}

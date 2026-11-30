@@ -254,8 +254,8 @@ func withoutRequestURL(err error) error {
 }
 
 type zipEntryPlan struct {
-	file   *zip.File
-	target string
+	file *zip.File
+	rel  string
 }
 
 func extractZip(zipPath, destDir string) ([]string, error) {
@@ -272,12 +272,12 @@ func extractZip(zipPath, destDir string) ([]string, error) {
 
 	plan := make([]zipEntryPlan, 0, len(zr.File))
 	for _, f := range zr.File {
-		target, skip, err := zipEntryTarget(root, f)
+		rel, skip, err := zipEntryName(f)
 		if err != nil {
 			return nil, err
 		}
 		if !skip {
-			plan = append(plan, zipEntryPlan{file: f, target: target})
+			plan = append(plan, zipEntryPlan{file: f, rel: rel})
 		}
 	}
 	if insecure {
@@ -287,32 +287,39 @@ func extractZip(zipPath, destDir string) ([]string, error) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return nil, err
 	}
+	// Every write goes through the directory handle: a link already standing
+	// under root must not carry an entry out of it either.
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
 	var written int64
 	out := make([]string, 0, len(plan))
 	for _, e := range plan {
 		if e.file.FileInfo().IsDir() {
-			if err := os.MkdirAll(e.target, 0o755); err != nil {
+			if err := dir.MkdirAll(e.rel, 0o755); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(e.target), 0o755); err != nil {
+		if err := dir.MkdirAll(filepath.Dir(e.rel), 0o755); err != nil {
 			return nil, err
 		}
-		n, err := writeZipEntry(e.file, e.target, maxArtifactUnpackedBytes-written)
+		n, err := writeZipEntry(dir, e.file, e.rel, maxArtifactUnpackedBytes-written)
 		written += n
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, e.target)
+		out = append(out, filepath.Join(root, e.rel))
 	}
 	return out, nil
 }
 
-// zipEntryTarget is the zip-slip guard: skip is true for symlinks, devices and
+// zipEntryName is the entry's path under the destination, and the zip-slip guard: skip is true for symlinks, devices and
 // the archive root; an absolute name or one that climbs out of root is an
 // error rather than a skip, since no honest artifact holds one.
-func zipEntryTarget(root string, f *zip.File) (target string, skip bool, err error) {
+func zipEntryName(f *zip.File) (rel string, skip bool, err error) {
 	mode := f.Mode()
 	if mode&os.ModeSymlink != 0 || (!mode.IsRegular() && !mode.IsDir()) {
 		return "", true, nil
@@ -329,21 +336,20 @@ func zipEntryTarget(root string, f *zip.File) (target string, skip bool, err err
 	if clean == ".." || strings.HasPrefix(clean, "../") {
 		return "", false, fmt.Errorf("archive entry %q escapes the destination directory", f.Name)
 	}
-	target = filepath.Join(root, filepath.FromSlash(clean))
-	rel, err := filepath.Rel(root, target)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+	rel = filepath.FromSlash(clean)
+	if !filepath.IsLocal(rel) {
 		return "", false, fmt.Errorf("archive entry %q escapes the destination directory", f.Name)
 	}
-	return target, false, nil
+	return rel, false, nil
 }
 
-func writeZipEntry(f *zip.File, target string, budget int64) (int64, error) {
+func writeZipEntry(dir *os.Root, f *zip.File, rel string, budget int64) (int64, error) {
 	rc, err := f.Open()
 	if err != nil {
 		return 0, fmt.Errorf("opening archive entry %q: %w", f.Name, err)
 	}
 	defer rc.Close()
-	out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	out, err := dir.OpenFile(rel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
 		return 0, err
 	}
