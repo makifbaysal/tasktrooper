@@ -38,7 +38,7 @@ func UnderAgentRun() bool { return os.Getenv(AgentRunVar) != "" }
 // own config again, and a git credential creates no repository by itself.
 func Agent(env []string) []string {
 	hide := value(env, NoGitHubLoginVar) == "1"
-	out := make([]string, 0, len(env)+6)
+	var out []string
 	for _, entry := range env {
 		name, _, _ := strings.Cut(entry, "=")
 		if hide && isGitHubLoginVar(name) {

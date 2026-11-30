@@ -41,7 +41,7 @@ func agentEnv(env []string) []string {
 	if err != nil || n < 0 {
 		n = 0
 	}
-	out := make([]string, 0, len(all)+6)
+	var out []string
 	for _, entry := range all {
 		name, _, _ := strings.Cut(entry, "=")
 		if !isGitHubLoginVar(name) {
