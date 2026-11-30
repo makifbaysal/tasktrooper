@@ -11,8 +11,7 @@ backend is `../../server`, supervised by `../src/main/supervisor/`.
   computer, for its owner's own work, and there is no shared runner pool.
   `CLAUDE_CODE_OAUTH_TOKEN` and `~/.claude` never go to any server. The Claude
   Code binary runs unmodified. By default OpenCode never runs with an
-  Anthropic or Google provider (`policy.go`), and there is no Antigravity
-  flavor.
+  Anthropic or Google provider (`policy.go`).
 - **Rules a service may change live behind configuration, never in code
   paths that disappear.** `policy` in the stdin document (`policy.go`) replaces
   the OpenCode provider refusals or turns off the scrubbing of this process's
@@ -70,6 +69,7 @@ session.go       claude.run — spawn, stream, kill the process group
 opencode_run.go  opencode.run — the same shape as session.go, minus the MCP
                  file (an env var instead) and the provider refusal that keeps
                  OpenCode off a Claude or Gemini subscription
+antigravity_run.go  antigravity.run — cursor.run with agy's argv and MCP file
 cursor_run.go    cursor.run — the same shape again, with the two places
                  cursor-agent's own CLI forces a departure from it: the prompt
                  is argv (cursor-agent has no stdin mode), and the MCP server
@@ -98,9 +98,9 @@ appium_hub_unix.go  that record's primitives: ps's start time and command
 mobile_release.go  mobile.release — a store build, streamed; the signing
                  material's own on-disk lifecycle and its redactor, which
                  redact.go generalises for the other three streamed methods
-models.go        models.list — this Mac's live model catalog for cursor-agent
-                 and opencode (claude_code's is a curated cloud-side constant;
-                 antigravity is not a flavor here)
+models.go        models.list — this Mac's live model catalog for cursor-agent,
+                 opencode and agy (claude_code's is a curated cloud-side
+                 constant)
 spawn.go         the one place a short-lived helper is run and its group reaped
 proc.go          the process group as one killable thing; proc_unix.go is
                  Setpgid and kill(-pgid), proc_windows.go a job object with
@@ -204,6 +204,7 @@ survive, which is what the callers need.
 POST /claude.run          → 200 application/x-ndjson, streamed
 POST /opencode.run        → 200 application/x-ndjson, streamed
 POST /cursor.run          → 200 application/x-ndjson, streamed
+POST /antigravity.run     → 200 application/x-ndjson, streamed
 POST /workspace.prepare   → 200 application/json
 POST /workspace.ensure    → 200 application/json
 POST /toolchain.detect    → 200 application/json
@@ -237,6 +238,7 @@ POST /cancel              → 200 application/json
 | `POST /claude.run` | `workspace` (relative), `prompt`, optional `id`, `model`, `permission_mode`, `max_turns`, `session_id`, `resume`, `timeout_ms`, `mcp`, `tools`, `effort`, `env` | NDJSON: one `started`, then `output` events, then exactly one `done` carrying `{workspace, exit_code, signal?, duration_ms}`; 409 `not_ready` when `claude_bin` was not sent |
 | `POST /opencode.run` | `workspace` (relative), `prompt`, `model` (REQUIRED, `provider/model`), optional `id`, `resume`, `timeout_ms`, `mcp`, `env` | NDJSON, same shape as claude.run's; by default (`policy`) `model`'s provider may not be `anthropic` or `google` (case-insensitive) — refused before the 200 |
 | `POST /cursor.run` | `workspace` (relative), `prompt`, optional `id`, `model`, `resume`, `timeout_ms`, `mcp`, `env` | NDJSON, same shape again; 409 `not_ready` when `cursor_agent_bin` was not sent |
+| `POST /antigravity.run` | as `cursor.run`; `resume` is `--conversation <id>`, and the MCP server goes into `<workspace>/.agents/mcp_config.json` (`antigravity_run.go`) | NDJSON, same shape again; 409 `not_ready` when `antigravity_bin` was not sent |
 | `POST /workspace.prepare` | `repo_url`, `dir` (relative, REQUIRED), optional `branch`, `depth` | `{path, rel, branch, head, cloned}` |
 | `POST /workspace.ensure` | `dir` (relative, REQUIRED — one or more path segments under `agents/`) | `{path, rel}` |
 | `POST /toolchain.detect` | `workspace` (relative, REQUIRED) | `{v, workspace, path, pins[], env{}, read[]}` |
@@ -246,7 +248,7 @@ POST /cancel              → 200 application/json
 | `POST /mobile.shutdown` | `kind`, `id` | `{v, kind, id, was_running}` |
 | `ANY /mobile.appium/…` | whatever an Appium client sends | whatever the hub answers, verbatim |
 | `POST /mobile.release` | `workspace`, `platform`, `channel`, `script`, `script_sha256` (REQUIRED), optional `secrets`, `build_number`, `rollout`, `skip_upload`, `timeout_ms` | NDJSON, same shape as claude.run's; the signing material in `secrets` is redacted out of every line of it — see mobile_release.go |
-| `POST /models.list` | `flavor` (`cursor` or `opencode` — not `antigravity`, which this runner does not drive; `claude_code`'s list is a cloud-side constant and never reaches this Mac) | `{v, flavor, output}` — the CLI's own raw stdout, unparsed |
+| `POST /models.list` | `flavor` (`cursor`, `opencode` or `antigravity`; `claude_code`'s list is a cloud-side constant and never reaches this Mac) | `{v, flavor, output}` — the CLI's own raw stdout, unparsed |
 | `GET /preflight.report` | — | the desktop app's environment report, verbatim |
 | `POST /agent.run` | the executor contract's body (`server/.ai/executor.md`): optional `id` (the call id, as claude.run's), `run_id` (REQUIRED), `kind`, `agent`, `prompt` or `messages`, `workspace` (relative, must exist), `mcp`, `timeout_ms` | the executor's NDJSON unchanged, in claude.run's envelope (`{"v":1,"id":…,"event":"started"}`, `"event":"event"` with a `payload`, one `"event":"done"`), scrubbed of the keys this runner holds; 409 `not_ready` with no executor |
 | `POST /llm.complete` | `{provider_id, model, system, messages, max_tokens}` | the executor's status and body, verbatim but scrubbed |
@@ -1387,8 +1389,7 @@ non-zero exit — never a zero-value default silently wired in. **Unknown fields
 are refused too** (`DisallowUnknownFields`), which is why `main_test.go` reads
 `../src/main/runner/env.ts` and checks every key it sends against this
 struct: the document crosses two languages with no compiler between them, and it
-has already broken once that way. `antigravity_bin` is one such unknown field
-on purpose: this runner has no Antigravity flavor.
+has already broken once that way.
 
 - **The five mobile fields are optional because their ABSENCE is meaningful.** A
   Mac with no Xcode has no simulators; a Mac with no Android SDK has no
@@ -1422,10 +1423,8 @@ on purpose: this runner has no Antigravity flavor.
   OpenCode installed is a common state — a member may run every task with
   their own API keys through the executor — and `claude.run`, `cursor.run`
   and `models.list` answer `not_ready` for the missing one rather than
-  exec'ing `""`. Present, each must be an absolute path. There is no `antigravity_bin`: this runner has no
-  Antigravity flavor, so a supervisor sending it fails loudly at startup
-  (`DisallowUnknownFields`) instead of this Mac quietly accepting a capability
-  it does not implement.
+  exec'ing `""`. Present, each must be an absolute path.
+  `antigravity_bin` is the same, for `antigravity.run`.
 
 - **`executor_bin` is optional and `executor_data_dir` comes with it.** Absent,
   `agent.run` and `llm.complete` answer `not_ready`. `providers`

@@ -1606,7 +1606,7 @@ export interface AccountPreflightOptions extends PreflightOptions {
  *
  * A member runs tasks with their own API keys (the executor), or with an
  * agent CLI the runner starts: Claude Code signed in to a plan that includes
- * it, OpenCode or Cursor. Any one is enough. The row is REQUIRED only when it
+ * it, OpenCode, Cursor or Antigravity. Any one is enough. The row is REQUIRED only when it
  * is the last way left — with no key and no usable CLI the runner would
  * attach and then answer every run with not_ready, so Connect is refused here
  * instead, with the sentence that fixes it. Keys need the executor, which is
@@ -1622,7 +1622,7 @@ export function agentAccessItem(input: {
   const ok = (item: PreflightItem | undefined): boolean => item?.status === "ok";
   const cliReady =
     (ok(input.claude) && ok(input.claudeAccount)) ||
-    input.clis.some((cli) => (cli.id === "opencode" || cli.id === "cursor-agent") && ok(cli));
+    input.clis.some((cli) => ok(cli));
   const where = "Settings → LLM Connection → API connections";
   const base = { id: "api-keys" as const, label: "API keys", required: !cliReady };
   const count = input.providerIds.length;
@@ -1641,7 +1641,7 @@ export function agentAccessItem(input: {
       detail: "API keys are set, but this copy of TaskTrooper has no executor to run agents with them.",
       remediation: cliReady
         ? "Tasks that use an API provider wait until the executor is back. Reinstall TaskTrooper from the latest build."
-        : "Reinstall TaskTrooper from the latest build, or install Claude Code, OpenCode or Cursor to run tasks with.",
+        : "Reinstall TaskTrooper from the latest build, or install Claude Code, OpenCode, Cursor or Antigravity to run tasks with.",
     };
   }
   return {
@@ -1650,13 +1650,13 @@ export function agentAccessItem(input: {
     detail: "No API key is set on this computer. Keys stay here; TaskTrooper's servers never see them.",
     remediation: cliReady
       ? `Tasks that use an API provider wait until one is added under ${where}.`
-      : `Add a key under ${where}, or install Claude Code (signed in), OpenCode or Cursor. Tasks need one of them to run here.`,
+      : `Add a key under ${where}, or install Claude Code (signed in), OpenCode, Cursor or Antigravity. Tasks need one of them to run here.`,
   };
 }
 
 /**
- * The preflight for account mode: no local backend, no embedded Postgres, no
- * Antigravity (the runner has no flavor for it). The runner binary stands in
+ * The preflight for account mode: no local backend, no embedded Postgres.
+ * The runner binary stands in
  * for `agent-server`, and `git` is REQUIRED — the runner refuses to start
  * without `git_bin`. No agent CLI is required on its own: a member may work
  * with their own API keys alone, and `agentAccessItem` (the `api-keys` row)
@@ -1664,7 +1664,7 @@ export function agentAccessItem(input: {
  *
  * The executor is optional: without it the runner answers agent.run with
  * not_ready, and the CLI runs still work. Claude Code, the mobile toolchain
- * and the other two host-executed CLIs stay optional too, and their presence
+ * and the other three host-executed CLIs stay optional too, and their presence
  * is how `main/runner/env.ts#runnerConfig` learns the paths it sends only
  * when detected — reusing this sweep rather than a second, narrower one keeps
  * those paths from drifting out of step with what the preflight screen showed.
@@ -1682,7 +1682,6 @@ export async function accountPreflight(opts: AccountPreflightOptions): Promise<P
   const xcodeBin = ios ? (which("xcodebuild", dirs) ?? which("xcrun", dirs)) : undefined;
   const appiumBin = find(overrides.appiumBin, "appium");
   const clis = simpleClis()
-    .filter((cli) => cli.id !== "agy")
     .map((cli): [SimpleCli, Located | null] => [cli, which(cli.binaryName, dirs)]);
 
   const claude = versionOf(claudeBin, opts, claudeAnswered).then((answer) => claudeItem(claudeBin, answer));

@@ -22,8 +22,6 @@ import (
 // exactly the drift this app's detection philosophy exists to avoid — so this
 // hands back bytes and lets the one parser that already exists read them,
 // whichever host asked.
-//
-// Antigravity is not a flavor here; this runner does not drive it.
 const modelsListTimeout = 45 * time.Second
 
 // modelsOutputLimit bounds one answer. A model catalog is a few hundred short
@@ -42,16 +40,17 @@ type modelsListResult struct {
 }
 
 // binAndLabelForFlavor resolves which binary answers a flavor's models.list,
-// and the name to put in front of a person when it cannot. cursor and opencode
-// are the only flavors this Mac is ever asked about: claude_code's list is the
-// curated constant application/agentcli.RemoteModels answers with before this
-// method is ever reached, and antigravity is not a flavor this runner drives.
+// and the name to put in front of a person when it cannot. claude_code is
+// never asked about: its list is the curated constant
+// application/agentcli.RemoteModels answers with before this method is reached.
 func binAndLabelForFlavor(cfg config, flavor string) (bin, label string, ferr *rpcError) {
 	switch flavor {
 	case "cursor":
 		return cfg.cursorAgentBin, "the Cursor CLI", nil
 	case "opencode":
 		return cfg.opencodeBin, "the OpenCode CLI", nil
+	case "antigravity":
+		return cfg.antigravityBin, "the Antigravity CLI", nil
 	default:
 		return "", "", failure(codeBadRequest, "flavor %q is not one this machine can list models for", flavor)
 	}

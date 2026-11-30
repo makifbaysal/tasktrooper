@@ -155,19 +155,15 @@ type wireConfig struct {
 	// Absent, whoever runs a hub there does — the member, by hand.
 	AppiumBin string `json:"appium_bin,omitempty"`
 
-	// The two other host-executed CLIs' binaries, optional for the same
-	// reason the mobile ones are: a Mac without Cursor or OpenCode installed is
+	// The three other host-executed CLIs' binaries, optional for the same
+	// reason the mobile ones are: a Mac without one of them installed is
 	// a common state, not a misconfiguration, and `models.list` reports which
 	// one is missing rather than exec'ing "". Passed, not looked up, for the
 	// same reason every other binary here is: detection lives in
 	// services/detect.ts and nowhere else.
-	//
-	// Antigravity is not here: this runner has no antigravity flavor, and an
-	// unknown field is refused by DisallowUnknownFields — which is the point:
-	// a supervisor sending antigravity_bin fails loudly at startup instead of
-	// this Mac quietly accepting a capability it does not implement.
 	CursorAgentBin string `json:"cursor_agent_bin,omitempty"`
 	OpencodeBin    string `json:"opencode_bin,omitempty"`
+	AntigravityBin string `json:"antigravity_bin,omitempty"`
 
 	// MaxBackoff is a Go duration string ("30s", "1m"). Optional.
 	MaxBackoff string `json:"reconnect_max_backoff,omitempty"`
@@ -226,11 +222,12 @@ type config struct {
 	emulatorBin   string
 	appiumBaseURL string
 	appiumBin     string
-	// The two other host-executed CLIs. Empty means this Mac cannot answer
-	// models.list (or, for cursor, cursor.run) for that flavor, which is a
+	// The three other host-executed CLIs. Empty means this Mac cannot answer
+	// models.list or a run for that flavor, which is a
 	// state the method reports rather than a failure it hides.
 	cursorAgentBin string
 	opencodeBin    string
+	antigravityBin string
 	maxBackoff     time.Duration
 	policy         runnerPolicy
 	// The local executor. Empty executorBin means this machine runs no
@@ -385,6 +382,10 @@ func loadConfig(line []byte) (config, error) {
 	if err != nil {
 		return config{}, err
 	}
+	antigravityBin, err := optionalBin("antigravity_bin", wire.AntigravityBin)
+	if err != nil {
+		return config{}, err
+	}
 
 	maxBackoff := defaultMaxBackoff
 	if raw := strings.TrimSpace(wire.MaxBackoff); raw != "" {
@@ -464,6 +465,7 @@ func loadConfig(line []byte) (config, error) {
 		appiumBin:                appiumBin,
 		cursorAgentBin:           cursorAgent,
 		opencodeBin:              opencodeBin,
+		antigravityBin:           antigravityBin,
 		maxBackoff:               maxBackoff,
 		policy:                   policy,
 		executorBin:              executorBin,

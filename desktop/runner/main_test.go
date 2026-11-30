@@ -303,16 +303,7 @@ func TestLoadConfigRejects(t *testing.T) {
 			configWith(t, map[string]any{"log_format": "json"}),
 			"not the expected JSON document",
 		},
-		{
-			// This runner has no antigravity flavor, and the field is absent
-			// rather than ignored: a supervisor sending antigravity_bin
-			// disagrees with this build about what it can run, and
-			// DisallowUnknownFields is what makes that fail loudly at startup
-			// instead of silently wiring in a capability it does not have.
-			"antigravity_bin is refused as unknown",
-			configWith(t, map[string]any{"antigravity_bin": "/usr/local/bin/antigravity"}),
-			"not the expected JSON document",
-		},
+		{"antigravity_bin must be absolute", configWith(t, map[string]any{"antigravity_bin": "agy"}), "must be an absolute path"},
 		{"missing tm_base_url", configWith(t, map[string]any{"tm_base_url": nil}), "tm_base_url is required"},
 		{"blank tm_base_url", configWith(t, map[string]any{"tm_base_url": "  "}), "tm_base_url is required"},
 		{"bad tm_base_url scheme", configWith(t, map[string]any{"tm_base_url": "ftp://x"}), "unsupported scheme"},

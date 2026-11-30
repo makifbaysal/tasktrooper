@@ -29,6 +29,7 @@ import (
 //	POST /claude.run          → 200 application/x-ndjson, streamed
 //	POST /opencode.run        → 200 application/x-ndjson, streamed
 //	POST /cursor.run          → 200 application/x-ndjson, streamed
+//	POST /antigravity.run     → 200 application/x-ndjson, streamed
 //	POST /workspace.prepare   → 200 application/json
 //	POST /workspace.ensure    → 200 application/json
 //	POST /toolchain.detect    → 200 application/json
@@ -310,6 +311,8 @@ func (s *runnerServer) handler() http.Handler {
 			route(http.MethodPost, s.handleOpencodeRun)
 		case "/cursor.run":
 			route(http.MethodPost, s.handleCursorRun)
+		case "/antigravity.run":
+			route(http.MethodPost, s.handleAntigravityRun)
 		case "/workspace.prepare":
 			route(http.MethodPost, s.handlePrepare)
 		case "/workspace.ensure":
