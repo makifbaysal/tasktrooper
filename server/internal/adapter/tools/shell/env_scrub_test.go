@@ -69,6 +69,21 @@ func (s *EnvScrubSuite) TestChildEnvironmentCarriesNoSecrets() {
 	s.assertNoSecrets(result.Content)
 }
 
+// A run that asked for it has no GitHub login in run_terminal, whether the
+// request came with the run's context or, on a member's computer, in its env.
+func (s *EnvScrubSuite) TestGitHubLoginIsHiddenFromTheCommand() {
+	s.T().Setenv("GH_CONFIG_DIR", "/home/me/gh")
+	tool := shell.New("/tmp", 30*time.Second, 0, offSandbox())
+	const command = `{"command":"echo $TASKTROOPER_AGENT_RUN:$GH_CONFIG_DIR"}`
+
+	for name, ctx := range map[string]context.Context{
+		"context": registry.ContextWithSessionEnv(context.Background(), map[string]string{"TT_NO_GITHUB_LOGIN": "1"}),
+		"env":     registry.ContextWithTaskEnv(context.Background(), []string{"TT_NO_GITHUB_LOGIN=1"}),
+	} {
+		s.Contains(tool.Execute(ctx, command).Content, "1:/dev/null/", name)
+	}
+}
+
 // The point of scrubbing rather than pattern-matching: none of these spellings
 // needs to be anticipated, because none of them has anything to read. If this
 // ever fails for one spelling and passes for another, the defense has silently

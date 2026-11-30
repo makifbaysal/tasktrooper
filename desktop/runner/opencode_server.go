@@ -201,7 +201,7 @@ func startOpencodeServer(ctx context.Context, bin, dir string, env []string) (*o
 		return nil, err
 	}
 	cmd.Dir = dir
-	cmd.Env = append(append(os.Environ(), env...), "OPENCODE_PASSWORD="+password)
+	cmd.Env = append(agentEnv(env), "OPENCODE_PASSWORD="+password)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

@@ -58,7 +58,7 @@ func Tail(out string) string {
 // appends the run's own allowlisted session env separately.
 func ChildEnv(ctx context.Context, useFullEnv bool, passthrough []string) []string {
 	if !useFullEnv {
-		return MinimalEnv()
+		return childenv.Agent(registry.WithGitHubLoginFlag(ctx, MinimalEnv()))
 	}
 	parent := os.Environ()
 	overlay := append([]string{}, registry.TaskEnvFromContext(ctx)...)
@@ -67,7 +67,7 @@ func ChildEnv(ctx context.Context, useFullEnv bool, passthrough []string) []stri
 			overlay = append(overlay, name+"="+value)
 		}
 	}
-	return childenv.For(parent, overlay)
+	return childenv.Agent(childenv.For(parent, registry.WithGitHubLoginFlag(ctx, overlay)))
 }
 
 // WriteSystemPromptFile persists a system prompt to a 0600 temp file and

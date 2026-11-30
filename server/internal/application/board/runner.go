@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"sort"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	usageapp "github.com/makifbaysal/tasktrooper/server/internal/application/usage"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
+	"github.com/makifbaysal/tasktrooper/server/internal/platform/childenv"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/proctree"
 	"github.com/makifbaysal/tasktrooper/server/internal/port"
 	"github.com/rs/zerolog/log"
@@ -352,6 +354,20 @@ func (r *Runner) SetTaskBlocker(b TaskBlocker) {
 
 func (r *Runner) SetToolchainDetector(d port.ToolchainDetector) {
 	r.toolchains = d
+}
+
+// gitHubCLIAgent is the one role whose work is done through the gh CLI (it
+// edits releases). Every other run has the person's GitHub login hidden.
+const gitHubCLIAgent = "release-engineer"
+
+func withoutGitHubLogin(agentRec domain.Agent, env map[string]string) map[string]string {
+	if agentRec.CatalogSlug == gitHubCLIAgent {
+		return env
+	}
+	out := make(map[string]string, len(env)+1)
+	maps.Copy(out, env)
+	out[childenv.NoGitHubLoginVar] = "1"
+	return out
 }
 
 func (r *Runner) detectToolchain(ctx context.Context, job RunJob, workDir string) map[string]string {
@@ -880,7 +896,7 @@ func (r *Runner) execute(parent, ctx context.Context, cancel context.CancelFunc,
 	if taskBranch != "" {
 		runCtx = registry.ContextWithBranch(runCtx, taskBranch)
 	}
-	sessionEnv := r.detectToolchain(runCtx, job, workDir)
+	sessionEnv := withoutGitHubLogin(agentRec, r.detectToolchain(runCtx, job, workDir))
 	runCtx = registry.ContextWithSessionEnv(runCtx, sessionEnv)
 	if overlay := toolchain.Default.Overlay(workDir); len(overlay.Env) > 0 || len(overlay.Warnings) > 0 {
 		runCtx = registry.ContextWithTaskEnv(runCtx, overlay.Env)

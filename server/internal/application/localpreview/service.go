@@ -19,6 +19,7 @@ import (
 
 	"github.com/makifbaysal/tasktrooper/server/internal/application/workspace"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
+	"github.com/makifbaysal/tasktrooper/server/internal/platform/childenv"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/proctree"
 )
 
@@ -233,7 +234,9 @@ func (s *Service) Start(ctx context.Context, repositoryID, taskID uuid.UUID, com
 
 	cmd := shellCommand(command)
 	cmd.Dir = workspacePath
-	cmd.Env = os.Environ()
+	// The app under test must not act with the person's GitHub login: one that
+	// creates repositories would create them in the real account.
+	cmd.Env = childenv.AgentWithoutGitHub(os.Environ())
 	if s.repositoryHasLiveLocked(repositoryID) {
 		// Another task's preview of this repository most likely holds the
 		// framework's default port; hand this one a free port of its own

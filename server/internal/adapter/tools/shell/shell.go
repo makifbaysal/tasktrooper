@@ -180,7 +180,7 @@ func (s *shellTool) Execute(ctx context.Context, arguments string) domain.ToolRe
 	// Never os.Environ() — see internal/platform/childenv. cmd.Env must also stay
 	// non-nil even when nothing at all is forwarded, because exec reads a nil Env
 	// as "inherit the parent's", which is exactly the behaviour being removed.
-	cmd.Env = childenv.For(os.Environ(), overlayEnv)
+	cmd.Env = childenv.Agent(childenv.For(os.Environ(), registry.WithGitHubLoginFlag(ctx, overlayEnv)))
 
 	var out bytes.Buffer
 	cmd.Stdout = &out

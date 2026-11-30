@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+
+	"github.com/makifbaysal/tasktrooper/server/internal/platform/childenv"
 )
 
 func ContextWithWorkspaceDir(ctx context.Context, dir string) context.Context {
@@ -104,6 +106,15 @@ func SessionEnvFromContext(ctx context.Context) map[string]string {
 		}
 	}
 	return nil
+}
+
+// WithGitHubLoginFlag appends the run's request to hide the person's GitHub
+// login, when it made one, for childenv.Agent to act on.
+func WithGitHubLoginFlag(ctx context.Context, env []string) []string {
+	if flag, ok := SessionEnvFromContext(ctx)[childenv.NoGitHubLoginVar]; ok {
+		return append(append([]string(nil), env...), childenv.NoGitHubLoginVar+"="+flag)
+	}
+	return env
 }
 
 func ContextWithSessionID(ctx context.Context, id uuid.UUID) context.Context {

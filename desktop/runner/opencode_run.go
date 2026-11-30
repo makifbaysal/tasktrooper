@@ -285,7 +285,7 @@ func spawnOpencode(ctx context.Context, c *call, dir string, args []string, prom
 		return nil, failure(codeNotReady, "%v", err)
 	}
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = agentEnv(env)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

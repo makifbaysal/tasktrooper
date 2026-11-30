@@ -1320,6 +1320,12 @@ configured — an ordinary case, not a misconfiguration.
   the set of dangerous names is closed, and every runtime a session shells out
   to ships another one.
 
+  **The session does not get the person's GitHub login.** `agentEnv`
+  (`agent_env.go`) marks every CLI session with `TASKTROOPER_AGENT_RUN=1`, and
+  when the run's env carries `TT_NO_GITHUB_LOGIN=1` it drops the `gh` tokens and
+  points `GH_CONFIG_DIR` nowhere. It mirrors the server's
+  `internal/platform/childenv/agent.go`.
+
   **The allowlist did not change for either new method, and that is deliberate.**
   Neither takes a caller-supplied environment: `mobile.*` hands its children this
   process's own environment (which carries no credential by construction — the
