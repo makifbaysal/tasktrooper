@@ -13,6 +13,7 @@ export const whatsNew = {
     items: {
       repoBounds: "La lectura de código, la extracción de archivos comprimidos y las copias de trabajo de las tareas se quedan dentro de su carpeta. Un archivo que enlaza fuera de su repositorio ya no se indexa.",
       modelChange: "Un cambio de modelo de embeddings puede detenerse a mitad sin dejar un índice de búsqueda que mezcle dos modelos.",
+      platformUpdate: "La app funciona con Electron 42, y las bibliotecas que incluye y con las que se compila están al día.",
     },
   },
   v0_3_21: {

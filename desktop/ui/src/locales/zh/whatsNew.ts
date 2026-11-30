@@ -13,6 +13,7 @@ export const whatsNew = {
     items: {
       repoBounds: "读取代码、解压归档文件和任务检出都保持在各自的文件夹内。链接到仓库之外的文件不再被索引。",
       modelChange: "更换嵌入模型时即使中途停止，也不会留下混合两个模型的搜索索引。",
+      platformUpdate: "应用运行在 Electron 42 上，随附的库和构建所用的库均已更新。",
     },
   },
   v0_3_21: {

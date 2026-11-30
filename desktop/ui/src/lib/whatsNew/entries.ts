@@ -28,6 +28,7 @@ export const WHATS_NEW: readonly WhatsNewRecord[] = [
     items: [
       "repoBounds",
       "modelChange",
+      "platformUpdate",
     ],
   },
   {

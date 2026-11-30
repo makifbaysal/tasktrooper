@@ -13,6 +13,7 @@ export const whatsNew = {
     items: {
       repoBounds: "Das Lesen von Code, das Entpacken von Archiven und Aufgaben-Checkouts bleiben in ihrem eigenen Ordner. Eine Datei, die aus ihrem Repository hinausverweist, wird nicht mehr indexiert.",
       modelChange: "Ein Wechsel des Embedding-Modells kann auf halbem Weg abbrechen, ohne dass ein Suchindex aus zwei Modellen zurückbleibt.",
+      platformUpdate: "Die App läuft mit Electron 42, und die Bibliotheken, die sie mitliefert und mit denen sie gebaut wird, sind aktuell.",
     },
   },
   v0_3_21: {
