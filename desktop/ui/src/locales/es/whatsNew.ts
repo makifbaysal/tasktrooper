@@ -16,6 +16,7 @@ export const whatsNew = {
       testRepos: "La app que se prueba ya no puede usar tu sesión de GitHub: las vistas previas, las comprobaciones y QA se ejecutan sin ella, así que las pruebas no pueden dejar repositorios nuevos en tu cuenta.",
       safeSessions: "Una sesión que solo responde a una pregunta, como una entrevista de audiencia, ya no recibe el acceso a tu ordenador que tiene una ejecución de tarea. Además, la app entrega las claves a su servidor local de forma más segura y crea una clave de API nueva en cada inicio.",
       teamRuns: "Edición para equipos: las tareas del tablero pueden ejecutarse en el propio ordenador del miembro y continúan tras reiniciar la app. Los agentes también pueden reflexionar sobre el trabajo pasado en el ordenador de un administrador, desactivado por defecto; nada cambia hasta que un administrador lo aprueba.",
+      simulators: "Edición para equipos: los agentes pueden comprobar apps móviles en los simuladores y emuladores que se ejecutan en tu ordenador. Desactivado por defecto, lo activas en los ajustes de la app de escritorio, y un dispositivo en uso no se toca.",
     },
   },
   v0_3_20: {

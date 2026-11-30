@@ -18,6 +18,7 @@ export const whatsNew = {
       testRepos: "The app under test can no longer use your GitHub login: previews, checks and QA run without it, so testing cannot leave new repositories in your account.",
       safeSessions: "A session that only answers a question, such as an audience interview, no longer gets the access to your computer a task run has. The app also hands its local server its keys more safely and makes a new API key on every launch.",
       teamRuns: "Team edition: board tasks can run on the member's own computer and carry on after the app restarts. Agents can also reflect on past work on one admin's computer, off by default; nothing changes until an admin approves it.",
+      simulators: "Team edition: agents can check mobile apps in the simulators and emulators running on your computer. Off by default, you turn it on in the desktop app's settings, and a device already in use is left alone.",
     },
   },
   v0_3_20: {

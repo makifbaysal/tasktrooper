@@ -16,6 +16,7 @@ export const whatsNew = {
       testRepos: "Die getestete App kann deine GitHub-Anmeldung nicht mehr verwenden: Vorschauen, Prüfungen und QA laufen ohne sie, sodass Tests keine neuen Repositorys in deinem Konto hinterlassen können.",
       safeSessions: "Eine Sitzung, die nur eine Frage beantwortet, etwa ein Zielgruppeninterview, erhält nicht mehr den Zugriff auf deinen Computer, den ein Aufgabenlauf hat. Außerdem übergibt die App ihrem lokalen Server die Schlüssel sicherer und erzeugt bei jedem Start einen neuen API-Schlüssel.",
       teamRuns: "Team-Edition: Board-Aufgaben können auf dem eigenen Computer des Mitglieds laufen und gehen nach einem Neustart der App weiter. Agenten können zudem auf dem Computer eines Admins über vergangene Arbeit reflektieren, standardmäßig ausgeschaltet; nichts ändert sich, bevor ein Admin zustimmt.",
+      simulators: "Team-Edition: Agenten können mobile Apps in den Simulatoren und Emulatoren prüfen, die auf deinem Computer laufen. Standardmäßig aus, du schaltest es in den Einstellungen der Desktop-App ein, und ein bereits genutztes Gerät bleibt unberührt.",
     },
   },
   v0_3_20: {

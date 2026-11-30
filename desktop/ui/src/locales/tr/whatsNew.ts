@@ -16,6 +16,7 @@ export const whatsNew = {
       testRepos: "Test edilen uygulama artık GitHub girişini kullanamaz: önizlemeler, kontroller ve QA onsuz çalışır, böylece testler hesabında yeni depolar bırakamaz.",
       safeSessions: "Hedef kitle görüşmesi gibi yalnızca bir soruya yanıt veren oturumlar artık görev çalıştırmasının bilgisayarındaki erişimini almıyor. Uygulama yerel sunucusuna anahtarlarını da daha güvenli veriyor ve her açılışta yeni bir API anahtarı üretiyor.",
       teamRuns: "Ekip sürümü: pano görevleri üyenin kendi bilgisayarında çalışabilir ve uygulama yeniden başladıktan sonra sürer. Ajanlar ayrıca bir yöneticinin bilgisayarında geçmiş işlerini değerlendirebilir; bu varsayılan olarak kapalıdır ve bir yönetici onaylamadan hiçbir şey değişmez.",
+      simulators: "Ekip sürümü: ajanlar mobil uygulamaları bilgisayarında çalışan simülatör ve emülatörlerde kontrol edebilir. Varsayılan olarak kapalıdır, masaüstü uygulamasının ayarlarından sen açarsın; kullanımdaki bir cihaza dokunulmaz.",
     },
   },
   v0_3_20: {
