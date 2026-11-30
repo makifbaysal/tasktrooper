@@ -79,6 +79,7 @@ type Invocation struct {
 	MaxTurns   int
 	Effort     string
 	Tools      []string
+	Files      domain.FileAccess
 	Label      string
 	MCPPath     string
 	ConfigContent string

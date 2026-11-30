@@ -178,7 +178,11 @@ func buildArgs(inv core.Invocation) []string {
 	args := []string{
 		"-p", inv.Prompt,
 		"--output-format", "stream-json",
-		"--dangerously-skip-permissions",
+	}
+	if inv.Files.Limited() {
+		args = append(args, "--sandbox", "--disable-slash-commands")
+	} else {
+		args = append(args, "--dangerously-skip-permissions")
 	}
 	if model := strings.TrimSpace(inv.Model); model != "" {
 		args = append(args, "--model", model)
@@ -188,7 +192,7 @@ func buildArgs(inv core.Invocation) []string {
 
 // applyMCP lays the run's MCP server into the workspace's .agents config for
 // the run only.
-func applyMCP(ctx context.Context, workDir string, cfg core.MCPConfig) (core.Launch, error) {
+func applyMCP(ctx context.Context, workDir string, cfg core.MCPConfig, _ domain.FileAccess) (core.Launch, error) {
 	cleanup, err := writeMCPConfigFile(workDir, cfg)
 	return core.Launch{Cleanup: cleanup}, err
 }

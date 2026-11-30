@@ -47,6 +47,15 @@ func ResolveMCP(ctx context.Context, provider MCPProvider, static MCPConfig, run
 	return cfg, release, nil
 }
 
+// ResolveRunMCP is ResolveMCP for a run whose reach may be limited: one that
+// may read nothing is given no server either.
+func ResolveRunMCP(ctx context.Context, provider MCPProvider, static MCPConfig, files domain.FileAccess, run MCPRun) (MCPConfig, func(), error) {
+	if files == domain.FilesNone {
+		return MCPConfig{}, func() {}, nil
+	}
+	return ResolveMCP(ctx, provider, static, run)
+}
+
 // ToolManifest renders the run's tool list into prose the system prompt can
 // carry, so the model learns the mcp__tasktrooper__ prefix without the CLI
 // having to hand it over.

@@ -8,6 +8,20 @@ package domain
 // ResumeSessionID (a parked run resumes the executor's own session rather than
 // starting over). It is a domain value object so the adapter implementing
 // port.TaskExecutor does not have to import the application layer.
+// FileAccess is how far an executor session may reach into the machine's files.
+// The zero value is an ordinary agent run.
+type FileAccess string
+
+const (
+	FilesUnrestricted FileAccess = ""
+	// FilesNone is one prompt to one answer: no built-in tool and no MCP server.
+	FilesNone FileAccess = "none"
+	// FilesWorkspace may read the working directory and nothing outside it.
+	FilesWorkspace FileAccess = "workspace"
+)
+
+func (f FileAccess) Limited() bool { return f != FilesUnrestricted }
+
 type TaskExecution struct {
 	// History is the run's assembled context in the order the runner built it:
 	// system blocks first, the trigger as the single user message, then the
@@ -28,6 +42,9 @@ type TaskExecution struct {
 	// Policy is the tool policy the loop would have enforced; an executor that
 	// cannot enforce it must say so rather than pretend.
 	Policy ToolPolicy
+	// Files limits the session's reach. The prompt of a limited run is other
+	// people's text, so an executor that cannot enforce it must refuse the run.
+	Files FileAccess
 	// WorkDir is the task workspace. Required: an executor must never fall back
 	// to the shared project root, where it would work on another task's branch.
 	WorkDir string

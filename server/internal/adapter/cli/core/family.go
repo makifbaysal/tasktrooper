@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/makifbaysal/tasktrooper/server/internal/application/prompt"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/registry"
 	usageapp "github.com/makifbaysal/tasktrooper/server/internal/application/usage"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/proctree"
@@ -51,10 +52,13 @@ type FamilySpec struct {
 	TraceStep    string
 	SinceOwnTool func(string) bool
 	LedgerTool   func(string) string
+	// LimitedPromptOnStdin sends a limited run's prompt on stdin instead of argv,
+	// so a long one needs no file the session could not read.
+	LimitedPromptOnStdin bool
 	// ApplyMCP hands the run's MCP config to the CLI the way only it can: a
 	// config file in the workspace (cursor, antigravity), an inline env var
 	// (opencode 1.x) or a private server the run attaches to (opencode 2.x).
-	ApplyMCP func(ctx context.Context, workDir string, cfg MCPConfig) (Launch, error)
+	ApplyMCP func(ctx context.Context, workDir string, cfg MCPConfig, files domain.FileAccess) (Launch, error)
 	// WatchStderr wraps the stderr tail with anything that needs raw stderr
 	// (opencode's rate-limit watcher). nil means the tail is all there is.
 	WatchStderr func(cancel context.CancelFunc, tail io.Writer) io.Writer
@@ -111,12 +115,15 @@ func (f *Family) Supports(provider domain.LLMProviderType) bool {
 // Execute resolves and applies the run's MCP config, spawns the CLI, and
 // turns the outcome through the shared finish decision tree.
 func (f *Family) Execute(ctx context.Context, req domain.TaskExecution, now func() time.Time) (domain.AgentResponse, error) {
-	mcpCfg, releaseMCP, err := ResolveMCP(ctx, f.mcpProvider, f.mcp, MCPRun{Policy: req.Policy, Label: req.TaskKey})
+	mcpCfg, releaseMCP, err := ResolveRunMCP(ctx, f.mcpProvider, f.mcp, req.Files, MCPRun{Policy: req.Policy, Label: req.TaskKey})
 	defer releaseMCP()
 	if err != nil {
 		return domain.AgentResponse{}, err
 	}
-	launch, err := f.spec.ApplyMCP(ctx, req.WorkDir, mcpCfg)
+	if req.Files.Limited() {
+		ctx = registry.ContextForLimitedRun(ctx)
+	}
+	launch, err := f.spec.ApplyMCP(ctx, req.WorkDir, mcpCfg, req.Files)
 	if err != nil {
 		return domain.AgentResponse{}, err
 	}
@@ -131,12 +138,14 @@ func (f *Family) Execute(ctx context.Context, req domain.TaskExecution, now func
 		Prompt:  FlattenHistory(images.History),
 		Model:   req.Model,
 		Label:   req.TaskKey,
+		Files:   req.Files,
 	}
 	s, err := f.spawn(ctx, inv, launch)
 	if err != nil {
 		return domain.AgentResponse{}, err
 	}
-	return f.finishInner(ctx, req.TaskKey, s, now)
+	resp, err := f.finishInner(ctx, req.TaskKey, s, now)
+	return RestoreResponse(req.Files, resp), err
 }
 
 // ExecuteChat runs one chat turn. None of these CLIs has a session-resume
@@ -149,7 +158,7 @@ func (f *Family) ExecuteChat(ctx context.Context, req domain.ChatExecution, out 
 	if err != nil {
 		return domain.ChatResult{}, err
 	}
-	launch, err := f.spec.ApplyMCP(ctx, req.WorkDir, mcpCfg)
+	launch, err := f.spec.ApplyMCP(ctx, req.WorkDir, mcpCfg, domain.FilesUnrestricted)
 	if err != nil {
 		return domain.ChatResult{}, err
 	}
@@ -178,17 +187,31 @@ func (f *Family) spawn(ctx context.Context, inv Invocation, launch Launch) (Sess
 	runCtx, cancel := context.WithTimeout(ctx, f.runTimeout)
 	defer cancel()
 
-	argPrompt, cleanupPrompt, err := ArgvSafePrompt(inv.Prompt)
-	if err != nil {
-		return Session{}, err
+	stdin := ""
+	if inv.Files.Limited() {
+		inv.Prompt = NeutralizeMentions(inv.Prompt)
 	}
-	defer cleanupPrompt()
-	inv.Prompt = argPrompt
+	if inv.Files.Limited() && f.spec.LimitedPromptOnStdin {
+		stdin, inv.Prompt = inv.Prompt, ""
+	} else {
+		argPrompt, cleanupPrompt, err := ArgvSafePrompt(inv.Prompt)
+		if err != nil {
+			return Session{}, err
+		}
+		defer cleanupPrompt()
+		if inv.Files.Limited() && argPrompt != inv.Prompt {
+			return Session{}, fmt.Errorf("the prompt is too long for a %s session that may not read files", f.spec.ProcessName)
+		}
+		inv.Prompt = argPrompt
+	}
 
 	args := append(f.spec.BuildArgs(inv), launch.Args...)
 	cmd := winshim.Command(runCtx, f.bin, args...)
 	cmd.Dir = inv.WorkDir
 	cmd.Env = append(ChildEnv(ctx, false, nil), launch.Env...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

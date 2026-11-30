@@ -19,6 +19,7 @@ import (
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/cli/core"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/activity"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/prompt"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/registry"
 	usageapp "github.com/makifbaysal/tasktrooper/server/internal/application/usage"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/hostshell"
@@ -254,7 +255,7 @@ func (e *Executor) Execute(ctx context.Context, req domain.TaskExecution) (domai
 		return domain.AgentResponse{}, block
 	}
 
-	mcpCfg, releaseMCP, err := core.ResolveMCP(ctx, e.mcpProvider, e.mcp, MCPRun{
+	mcpCfg, releaseMCP, err := core.ResolveRunMCP(ctx, e.mcpProvider, e.mcp, req.Files, MCPRun{
 		Policy:        req.Policy,
 		Label:         req.TaskKey,
 		RequiresTools: true,
@@ -292,6 +293,7 @@ func (e *Executor) Execute(ctx context.Context, req domain.TaskExecution) (domai
 			maxTurns:     req.MaxTurns,
 			effort:       req.Effort,
 			tools:        domain.NativeToolsForPolicy(req.Policy),
+			files:        req.Files,
 			label:        req.TaskKey,
 			mcpPath:      mcpPath,
 			env:          sessionEnv,
@@ -330,7 +332,8 @@ func (e *Executor) Execute(ctx context.Context, req domain.TaskExecution) (domai
 		}
 	}
 
-	return e.finish(ctx, req.TaskKey, s)
+	resp, err := e.finish(ctx, req.TaskKey, s)
+	return core.RestoreResponse(req.Files, resp), err
 }
 
 type invocation struct {
@@ -343,6 +346,7 @@ type invocation struct {
 	maxTurns        int
 	effort          string
 	tools           []string
+	files           domain.FileAccess
 	label           string
 	mcpPath         string
 	trace           *core.Trace
@@ -362,8 +366,14 @@ func (e *Executor) spawn(ctx context.Context, inv invocation) (session, error) {
 	args := e.buildArgs(inv, systemPromptPath)
 	cmd := winshim.Command(runCtx, e.bin, args...)
 	cmd.Dir = inv.workDir
-	cmd.Env = append(claudeChildEnv(ctx), inv.env...)
-	cmd.Stdin = strings.NewReader(inv.prompt)
+	prompt := inv.prompt
+	if inv.files.Limited() {
+		prompt = core.NeutralizeMentions(prompt)
+		cmd.Env = append(claudeChildEnv(registry.ContextForLimitedRun(ctx)), "CLAUDE_CODE_DISABLE_ATTACHMENTS=1")
+	} else {
+		cmd.Env = append(claudeChildEnv(ctx), inv.env...)
+	}
+	cmd.Stdin = strings.NewReader(prompt)
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -645,11 +655,17 @@ func (e *Executor) buildArgs(inv invocation, systemPromptPath string) []string {
 	args = append(args,
 		"--output-format", "stream-json",
 		"--verbose",
-		"--dangerously-skip-permissions",
 		"--max-turns", strconv.Itoa(maxTurns),
-		"--disallowedTools", disallowedBashCommands+","+nativeQuestionTool,
-		"--setting-sources", e.settingSources,
 	)
+	if inv.files.Limited() {
+		args = append(args, limitedArgs(inv)...)
+	} else {
+		args = append(args,
+			"--dangerously-skip-permissions",
+			"--disallowedTools", disallowedBashCommands+","+nativeQuestionTool,
+			"--setting-sources", e.settingSources,
+		)
+	}
 	// A chat someone is watching (or listening to) gets its reply token by
 	// token; without this the CLI hands over each text block only when it ends.
 	if inv.stream.OnText != nil {
@@ -662,7 +678,7 @@ func (e *Executor) buildArgs(inv invocation, systemPromptPath string) []string {
 		args = append(args, "--effort", inv.effort)
 	}
 
-	if len(inv.tools) > 0 {
+	if len(inv.tools) > 0 && inv.files != domain.FilesNone {
 		args = append(args, "--tools", strings.Join(inv.tools, ","))
 	}
 
@@ -672,8 +688,39 @@ func (e *Executor) buildArgs(inv invocation, systemPromptPath string) []string {
 	if inv.mcpPath != "" {
 		args = append(args, "--mcp-config", inv.mcpPath,
 			"--strict-mcp-config")
+	} else if inv.files.Limited() {
+		args = append(args, "--strict-mcp-config")
 	}
 	return args
+}
+
+// limitedArgs keeps a session whose prompt is other people's text inside its
+// reach. dontAsk refuses every read outside the working directory, and no
+// setting source is loaded, so nothing in that directory can widen it. With no
+// tool at all the file tools are denied by path too: the CLI attaches the files
+// a prompt names without calling a tool, and only a path rule stops that.
+func limitedArgs(inv invocation) []string {
+	args := []string{
+		"--permission-mode", "dontAsk",
+		"--setting-sources", "",
+		"--disable-slash-commands",
+	}
+	if inv.files == domain.FilesNone {
+		return append(args,
+			"--tools", "",
+			"--disallowedTools", nativeQuestionTool+",Read(//**),Read(~/**),Read(**)",
+		)
+	}
+	allowed := []string{"mcp__" + mcpServerName}
+	for _, tool := range inv.tools {
+		if tool == "WebSearch" || tool == "WebFetch" {
+			allowed = append(allowed, tool)
+		}
+	}
+	return append(args,
+		"--allowedTools", strings.Join(allowed, ","),
+		"--disallowedTools", disallowedBashCommands+","+nativeQuestionTool,
+	)
 }
 
 // taskkill /IM is Windows' pkill: it stops every process with that image name,

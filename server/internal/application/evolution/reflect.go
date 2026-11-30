@@ -474,7 +474,7 @@ func (r *reflectionCall) call(ctx context.Context, msgs []domain.Message) (strin
 		opts := []agent.RunOption{
 			agent.WithSessionLimits(r.agentRec.MaxTurns, r.agentRec.Effort),
 			agent.WithCLILabel("reflect:"+r.agentRec.Name, "agent self-reflection"),
-			agent.WithScratchWorkspace(),
+			agent.WithFileAccess(domain.FilesWorkspace),
 		}
 		if len(r.files) > 0 {
 			if domain.RequiresHostExecutor(r.provider) {
