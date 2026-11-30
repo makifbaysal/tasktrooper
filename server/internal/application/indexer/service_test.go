@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -132,10 +133,9 @@ func (s *ServiceSuite) TestInterruptedPassKeepsFinishedFilesAndResumes() {
 }
 
 func (s *ServiceSuite) TestRateLimitedEmbeddingIsWaitedOutNotFailed() {
-	var calls int
+	var calls atomic.Int64
 	s.llm.embedFn = func(_ context.Context, input string, _ string) ([]float32, error) {
-		calls++
-		if calls == 1 {
+		if calls.Add(1) == 1 {
 
 			return nil, errors.New("embeddings returned 429: too many requests")
 		}
