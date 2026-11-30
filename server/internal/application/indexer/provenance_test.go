@@ -3,6 +3,8 @@ package indexer_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -191,10 +193,12 @@ func TestAnnotateEmbeddingProvenance(t *testing.T) {
 
 func TestStaleIndexIsReEmbeddedWhole(t *testing.T) {
 	store := newFakeIndexStore()
-	embeds := 0
+	// Files are embedded side by side, so what the fake counts is atomic.
+	var embeds atomic.Int64
+	dims := 768
 	llm := &fakeLLM{embedFn: func(context.Context, string, string) ([]float32, error) {
-		embeds++
-		return make([]float32, 768), nil
+		embeds.Add(1)
+		return make([]float32, dims), nil
 	}}
 	svc := newProvenanceService(t, store, llm)
 	svc.SetEmbeddingResolver(&fakeEmbeddingResolver{model: "model-a", dims: 768})
@@ -203,30 +207,92 @@ func TestStaleIndexIsReEmbeddedWhole(t *testing.T) {
 	if _, err := svc.IndexSession(context.Background(), sessionID, mapperFixtureRoot()); err != nil {
 		t.Fatalf("first pass: %v", err)
 	}
-	first := embeds
+	first := embeds.Load()
 	if first == 0 {
 		t.Fatal("first pass embedded nothing")
 	}
 
-	embeds = 0
+	embeds.Store(0)
 	if _, err := svc.IndexSession(context.Background(), sessionID, mapperFixtureRoot()); err != nil {
 		t.Fatalf("second pass: %v", err)
 	}
-	if embeds != 0 {
-		t.Fatalf("an unchanged tree re-embedded %d chunks", embeds)
+	if n := embeds.Load(); n != 0 {
+		t.Fatalf("an unchanged tree re-embedded %d chunks", n)
 	}
 
 	svc.SetEmbeddingResolver(&fakeEmbeddingResolver{model: "model-b", dims: 1536})
-	embeds = 0
+	embeds.Store(0)
+	dims = 1536
 	idx, err := svc.IndexSession(context.Background(), sessionID, mapperFixtureRoot())
 	if err != nil {
 		t.Fatalf("third pass: %v", err)
 	}
-	if embeds != first {
-		t.Fatalf("a model change re-embedded %d chunks, want all %d", embeds, first)
+	if n := embeds.Load(); n != first {
+		t.Fatalf("a model change re-embedded %d chunks, want all %d", n, first)
+	}
+	if n := int64(len(store.chunks[idx.ID])); n != first {
+		t.Fatalf("the index holds %d chunks after the model change, want %d", n, first)
+	}
+	for _, c := range store.chunks[idx.ID] {
+		if len(c.Embedding) != 1536 {
+			t.Fatalf("%s %s kept a vector of the old model (%d dimensions)", c.FilePath, c.SymbolName, len(c.Embedding))
+		}
 	}
 	if idx.EmbeddingModel != "model-b" {
 		t.Fatalf("index still records %q after re-embedding with model-b", idx.EmbeddingModel)
+	}
+}
+
+func TestAModelChangeThatStoppedHalfWayLeavesNoMixedIndex(t *testing.T) {
+	for _, indexedBefore := range []bool{true, false} {
+		t.Run(fmt.Sprintf("indexed before: %v", indexedBefore), func(t *testing.T) {
+			store := newFakeIndexStore()
+			dims, stopAfter, calls := 768, 0, 0
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			llm := &fakeLLM{embedFn: func(context.Context, string, string) ([]float32, error) {
+				if calls++; stopAfter > 0 && calls > stopAfter {
+					cancel()
+					return nil, context.Canceled
+				}
+				return make([]float32, dims), nil
+			}}
+			svc := indexer.NewService(
+				store, llm,
+				mapper.NewService(domain.MappingConfig{Enabled: true, MaxFiles: 50, TreeMaxDepth: 4}),
+				chunker.DefaultRegistry(),
+				domain.IndexerConfig{Enabled: true, TopK: 5, ReindexOnChange: true, Concurrency: 1},
+				domain.GraphConfig{Enabled: true}, "embed-model",
+			)
+			session, want := uuid.New(), 11
+			pass := func(ctx context.Context, model string, n int) (domain.WorkspaceIndex, error) {
+				svc.SetEmbeddingResolver(&fakeEmbeddingResolver{model: model, dims: n})
+				dims, calls = n, 0
+				return svc.IndexSession(ctx, session, mapperFixtureRoot())
+			}
+			if indexedBefore {
+				if _, err := pass(context.Background(), "model-a", 768); err != nil {
+					t.Fatalf("first pass: %v", err)
+				}
+			}
+			stopAfter = want - 1
+			if _, err := pass(ctx, "model-b", 1536); err == nil {
+				t.Fatal("the pass was to stop half way")
+			}
+			stopAfter = 0
+			idx, err := pass(context.Background(), "model-a", 768)
+			if err != nil {
+				t.Fatalf("last pass: %v", err)
+			}
+			if len(store.chunks[idx.ID]) != want {
+				t.Fatalf("the index holds %d chunks, want %d", len(store.chunks[idx.ID]), want)
+			}
+			for _, c := range store.chunks[idx.ID] {
+				if len(c.Embedding) != 768 {
+					t.Fatalf("%s %s has a vector of the model that was given up (%d dimensions)", c.FilePath, c.SymbolName, len(c.Embedding))
+				}
+			}
+		})
 	}
 }
 
@@ -243,9 +309,9 @@ func TestABranchSeededFromItsBaseCarriesTheBaseProvenance(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			store := newFakeIndexStore()
-			embeds := 0
+			var embeds atomic.Int64
 			llm := &fakeLLM{embedFn: func(context.Context, string, string) ([]float32, error) {
-				embeds++
+				embeds.Add(1)
 				return make([]float32, 768), nil
 			}}
 			svc := newProvenanceService(t, store, llm)
@@ -255,15 +321,15 @@ func TestABranchSeededFromItsBaseCarriesTheBaseProvenance(t *testing.T) {
 				t.Fatalf("base pass: %v", err)
 			}
 			svc.SetEmbeddingResolver(&fakeEmbeddingResolver{model: tt.nowModel, dims: 768})
-			embeds = 0
+			embeds.Store(0)
 
 			idx, err := svc.IndexBranch(ctx, repo, "feature/same", mapperFixtureRoot())
 
 			if err != nil {
 				t.Fatalf("branch pass: %v", err)
 			}
-			if (embeds > 0) != tt.wantEmbeds {
-				t.Fatalf("the branch pass embedded %d chunks, want embedding: %v", embeds, tt.wantEmbeds)
+			if n := embeds.Load(); (n > 0) != tt.wantEmbeds {
+				t.Fatalf("the branch pass embedded %d chunks, want embedding: %v", n, tt.wantEmbeds)
 			}
 			stored, err := store.GetIndexByProjectBranch(ctx, repo, "feature/same")
 			if err != nil {

@@ -552,6 +552,14 @@ func (s *Service) runIndexPass(ctx context.Context, index domain.WorkspaceIndex,
 		}
 	}
 
+	// Stamped before the first vector is stored: a pass that stops half way
+	// leaves files of this model, and a later pass with another one must see it.
+	if index.EmbeddingModel == "" || prov.staleAgainst(index) {
+		if err := s.store.UpdateIndexEmbedding(ctx, index.ID, prov.model, prov.configuredDims); err != nil {
+			return domain.WorkspaceIndex{}, fmt.Errorf("record the embedding model: %w", err)
+		}
+	}
+
 	progress := func(processed, total int) {
 		_ = s.store.UpdateIndexProgress(ctx, index.ID, processed, total)
 	}
