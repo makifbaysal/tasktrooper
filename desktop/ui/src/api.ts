@@ -6717,9 +6717,11 @@ export const api = {
       /** The user spoke this and hears the reply, in this language. */
       voice?: "tr" | "en";
       signal?: AbortSignal;
+      /** Called for every chunk received, the server's keepalive comments included. */
+      onAlive?: () => void;
     } = {},
   ): AsyncGenerator<ChatStreamEvent> {
-    const { fileIds, orchestrate, mentions, attachmentIds, voice, signal } = options;
+    const { fileIds, orchestrate, mentions, attachmentIds, voice, signal, onAlive } = options;
     const res = await fetchWithTimeout(apiUrl(`/v1/sessions/${sessionId}/messages`), {
       method: "POST",
       headers: authHeaders({
@@ -6757,6 +6759,7 @@ export const api = {
           yield* frames.flush();
           return;
         }
+        onAlive?.();
         // `stream: true` keeps a multi-byte character that straddles two network
         // chunks intact; without it every such character decodes as U+FFFD.
         for (const event of frames.push(bytes.decode(value, { stream: true }))) {

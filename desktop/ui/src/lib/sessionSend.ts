@@ -6,6 +6,7 @@ import {
   type MessageMention,
   type SessionAction,
   type SessionMessage,
+  type SessionRun,
   type SessionStep,
 } from "@/api";
 import { tStatic } from "@/hooks/useI18n";
@@ -13,6 +14,14 @@ import { findOpenClarification } from "@/lib/clarification";
 import { isAbortError } from "@/lib/errors";
 
 const POLL_MS = 2000;
+// While the stream is heard from, it brings the reply itself, and the session
+// is read only for what it does not carry (board actions, the run list). A
+// stream counts as alive this long after its last chunk: the server's keepalive
+// comes every 15 s, so one late comment does not speed the poll up, and a
+// connection that died silently is back on the fast poll within seconds of the
+// second one missing.
+const STREAMING_POLL_MS = 10_000;
+const STREAM_ALIVE_MS = 35_000;
 const MAX_WAIT_MS = 30 * 60 * 1000;
 // How long to keep polling after the send request itself failed. The run may
 // have started server-side before the connection dropped, so a short window is
@@ -76,12 +85,26 @@ type PollHit = {
   clarification?: ClarificationRequest;
 };
 
-async function tryPollOnce(sessionId: string, baselineAssistantCount: number): Promise<PollHit | null> {
+/** One read of the session while a turn is in flight. */
+export interface SessionSnapshot {
+  messages: SessionMessage[];
+  actions: SessionAction[];
+  runs: SessionRun[];
+}
+
+async function tryPollOnce(
+  sessionId: string,
+  baselineAssistantCount: number,
+  options: PollOptions,
+): Promise<PollHit | null> {
   const [session, activity] = await Promise.all([
     api.getSession(sessionId),
     api.sessionActivity(sessionId),
   ]);
   const messages = session.messages ?? [];
+  if (!options.signal?.aborted) {
+    options.onSnapshot?.({ messages, actions: session.actions ?? [], runs: activity.runs ?? [] });
+  }
   if (countAssistantMessages(messages) <= baselineAssistantCount) {
     return null;
   }
@@ -101,18 +124,63 @@ async function tryPollOnce(sessionId: string, baselineAssistantCount: number): P
   return { messages, actions: session.actions ?? [], clarification };
 }
 
+interface PollOptions {
+  signal?: AbortSignal;
+  onSnapshot?: (snapshot: SessionSnapshot) => void;
+  /** Whether the session may be read on this tick; every tick when absent. */
+  due?: () => boolean;
+}
+
+/** What the poll knows about the stream running beside it. */
+function createStreamWatch() {
+  let lastHeard = Number.NEGATIVE_INFINITY;
+  let lastRead = Date.now();
+  let stale = false;
+  let inTool = false;
+  let runSeen = false;
+  return {
+    heard() {
+      lastHeard = Date.now();
+    },
+    event(kind: "token" | "reasoning_end") {
+      // Text after a tool call means the call is over, and may have moved a
+      // card: that is worth a read of its own, ahead of the slow tick.
+      if (kind === "token" && inTool) stale = true;
+      inTool = kind === "reasoning_end";
+    },
+    // The turn's run row appears a moment after the send; until it has been
+    // read there is nothing for a slow poll to wait on.
+    read(runs: SessionRun[]) {
+      runSeen = runSeen || runs.some((run) => run.status.toLowerCase() === "running");
+    },
+    due() {
+      const now = Date.now();
+      const alive = now - lastHeard < STREAM_ALIVE_MS;
+      if (alive && runSeen && !stale && now - lastRead < STREAMING_POLL_MS) return false;
+      lastRead = now;
+      stale = false;
+      return true;
+    },
+  };
+}
+
+type StreamWatch = ReturnType<typeof createStreamWatch>;
+
 async function pollUntilReply(
   sessionId: string,
   baselineAssistantCount: number,
   deadline: number,
-  signal?: AbortSignal,
+  options: PollOptions,
 ): Promise<PollHit> {
+  const { signal, due } = options;
   // The signal check keeps an abandoned send from polling a session the user
   // left for the rest of the deadline — the race it belongs to is long settled.
   while (Date.now() < deadline && !signal?.aborted) {
     await sleep(POLL_MS);
+    if (signal?.aborted) break;
+    if (due && !due()) continue;
     try {
-      const hit = await tryPollOnce(sessionId, baselineAssistantCount);
+      const hit = await tryPollOnce(sessionId, baselineAssistantCount, options);
       if (hit) return hit;
     } catch {
       /* retry */
@@ -170,6 +238,7 @@ async function streamSessionMessage(
     signal?: AbortSignal;
   },
   onProgress: (progress: StreamProgress) => void,
+  watch: StreamWatch,
 ): Promise<AgentResponse> {
   // Two accumulators, not one. A run that calls tools streams the reasoning in
   // front of each call over the same token stream as the answer, and a single
@@ -181,7 +250,8 @@ async function streamSessionMessage(
   let text = "";
   let reasoning: string[] = [];
   let finished = false;
-  for await (const event of api.sendMessageStream(sessionId, content, options)) {
+  for await (const event of api.sendMessageStream(sessionId, content, { ...options, onAlive: watch.heard })) {
+    if (event.kind === "token" || event.kind === "reasoning_end") watch.event(event.kind);
     if (event.kind === "token") {
       text += event.token;
       onProgress({ pending: text, reasoning });
@@ -242,30 +312,57 @@ export async function sendSessionMessageWithRecovery(
     onProgress?: (progress: StreamProgress) => void;
     /** Cancels the send — and, on the streaming path, the run behind it. */
     signal?: AbortSignal;
+    /**
+     * Every read of the session made while waiting. This is the only poll of a
+     * turn in flight: a caller that shows the session's live state (messages,
+     * board actions, runs) feeds it from here instead of polling beside it.
+     */
+    onSnapshot?: (snapshot: SessionSnapshot) => void;
     /** Spoken turn: the reply is shaped to be read aloud in this language (streaming path only). */
     voice?: "tr" | "en";
   },
 ): Promise<SendSessionMessageResult> {
-  const { fileIds, orchestrate, baselineAssistantCount, mentions, attachmentIds, onProgress, signal, voice } = options;
+  const { fileIds, orchestrate, baselineAssistantCount, mentions, attachmentIds, onProgress, onSnapshot, signal, voice } = options;
   const deadline = Date.now() + MAX_WAIT_MS;
 
+  const watch = createStreamWatch();
+  // Stops this send's poll when the send settles, so it neither outlives the
+  // turn nor runs beside the recovery poll below.
+  const settled = new AbortController();
+  const settle = () => settled.abort();
+  if (signal?.aborted) settle();
+  signal?.addEventListener("abort", settle, { once: true });
+
   const send = onProgress
-    ? streamSessionMessage(sessionId, content, { fileIds, orchestrate, mentions, attachmentIds, voice, signal }, onProgress)
+    ? streamSessionMessage(sessionId, content, { fileIds, orchestrate, mentions, attachmentIds, voice, signal }, onProgress, watch)
     : api.sendMessage(sessionId, content, fileIds, orchestrate, mentions, attachmentIds);
   const sendTask = send.then((response) => ({
     kind: "send" as const,
     response,
   }));
 
-  const pollTask = pollUntilReply(sessionId, baselineAssistantCount, deadline, signal).then(
-    (hit) => ({
-      kind: "poll" as const,
-      hit,
-    }),
-  );
+  const pollTask = pollUntilReply(sessionId, baselineAssistantCount, deadline, {
+    signal: settled.signal,
+    onSnapshot: (snapshot) => {
+      watch.read(snapshot.runs);
+      onSnapshot?.(snapshot);
+    },
+    due: onProgress ? watch.due : undefined,
+  }).then((hit) => ({
+    kind: "poll" as const,
+    hit,
+  }));
+  // Its rejection is only news while the race is on.
+  pollTask.catch(() => {});
 
   try {
-    const winner = await Promise.race([sendTask, pollTask]);
+    let winner;
+    try {
+      winner = await Promise.race([sendTask, pollTask]);
+    } finally {
+      settle();
+      signal?.removeEventListener("abort", settle);
+    }
     if (winner.kind === "send") {
       const data = await api.getSession(sessionId);
       const messages = mergeResponseMessage(
@@ -296,7 +393,10 @@ export async function sendSessionMessageWithRecovery(
     }
     try {
       const recoveryDeadline = Math.min(deadline, Date.now() + RECOVERY_WAIT_MS);
-      const hit = await pollUntilReply(sessionId, baselineAssistantCount, recoveryDeadline, signal);
+      const hit = await pollUntilReply(sessionId, baselineAssistantCount, recoveryDeadline, {
+        signal,
+        onSnapshot,
+      });
       return {
         status: "recovered",
         messages: hit.messages,

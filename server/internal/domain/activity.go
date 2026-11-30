@@ -36,6 +36,9 @@ type SessionRun struct {
 	Model       string     `json:"model,omitempty"`
 	StartedAt   time.Time  `json:"started_at"`
 	CompletedAt *time.Time `json:"completed_at,omitempty"`
+	// Stale marks a row still 'running' whose process is gone (see
+	// port.RunLiveness). Only ActivityStore.ListRunsBySession fills it.
+	Stale bool `json:"-"`
 }
 
 type SessionStep struct {

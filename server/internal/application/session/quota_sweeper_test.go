@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/makifbaysal/tasktrooper/server/internal/application/registry"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 	"github.com/makifbaysal/tasktrooper/server/internal/port"
 )
@@ -86,4 +87,42 @@ func TestSessionQuotaSweepStopsThePassOnAClaimError(t *testing.T) {
 	s.sweep(context.Background())
 
 	assert.Equal(t, 1, taker.calls, "a broken claim ends the pass rather than spinning on the same error")
+}
+
+// noHistoryStore stops a resumed turn at its first read, after the actor is
+// decided, and records which actor that read and the notice ran as.
+type noHistoryStore struct {
+	port.SessionStore
+	readAs, noticedAs string
+	notice            string
+}
+
+func (s *noHistoryStore) Get(_ context.Context, id uuid.UUID) (domain.Session, error) {
+	return domain.Session{ID: id}, nil
+}
+
+func (s *noHistoryStore) ListMessages(ctx context.Context, _ uuid.UUID) ([]domain.SessionMessage, error) {
+	s.readAs = registry.ActorUserIDFromContext(ctx)
+	return nil, errors.New("computer is off")
+}
+
+func (s *noHistoryStore) AppendMessage(ctx context.Context, _ uuid.UUID, _ domain.Role, content string, _, _ []byte) (domain.SessionMessage, error) {
+	s.noticedAs, s.notice = registry.ActorUserIDFromContext(ctx), content
+	return domain.SessionMessage{}, nil
+}
+
+func TestAResumedTurnRunsAsTheMemberWhoSentItAndNobodyElse(t *testing.T) {
+	for _, member := range []string{"member-1", ""} {
+		store := &noHistoryStore{}
+		pending := pendingTurn()
+		pending.MemberUID = member
+		passOfSomeoneElse := registry.ContextWithActorUserID(context.Background(), "member-2")
+
+		err := (&Service{store: store}).resumeParkedTurn(passOfSomeoneElse, pending)
+
+		assert.Error(t, err)
+		assert.Equal(t, member, store.readAs)
+		assert.Equal(t, member, store.noticedAs)
+		assert.Contains(t, store.notice, "computer is off", "a queued turn that cannot start says so in the transcript")
+	}
 }

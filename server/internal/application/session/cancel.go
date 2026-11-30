@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
+	"github.com/makifbaysal/tasktrooper/server/internal/port"
 )
 
 const persistTimeout = 10 * time.Second
@@ -80,6 +81,10 @@ func (s *Service) registerRun(sessionID, runID uuid.UUID, cancel context.CancelF
 
 const remoteCancelPoll = 5 * time.Second
 
+// A run whose heartbeat is minutes old belongs to a process that died
+// (port.RunLiveness).
+const runHeartbeatEvery = 30 * time.Second
+
 func (s *Service) watchRemoteCancel(handle *runHandle) func() {
 	if s.activityStore == nil || handle == nil || handle.runID == uuid.Nil {
 		return func() {}
@@ -87,7 +92,9 @@ func (s *Service) watchRemoteCancel(handle *runHandle) func() {
 	done := make(chan struct{})
 	var once sync.Once
 	stop := func() { once.Do(func() { close(done) }) }
+	beat := s.runHeartbeat(handle.runID)
 	go func() {
+		beat()
 		every := s.cancelPoll
 		if every <= 0 {
 			every = remoteCancelPoll
@@ -99,6 +106,7 @@ func (s *Service) watchRemoteCancel(handle *runHandle) func() {
 			case <-done:
 				return
 			case <-ticker.C:
+				beat()
 				ctx, cancel := context.WithTimeout(context.Background(), remoteCancelPoll)
 				status, err := s.activityStore.RunStatus(ctx, handle.runID)
 				cancel()
@@ -118,6 +126,64 @@ func (s *Service) watchRemoteCancel(handle *runHandle) func() {
 		}
 	}()
 	return stop
+}
+
+// runHeartbeat returns what the cancel watch calls on each of its ticks: it
+// records the run's heartbeat when one is due.
+func (s *Service) runHeartbeat(runID uuid.UUID) func() {
+	liveness, ok := s.activityStore.(port.RunLiveness)
+	if !ok {
+		return func() {}
+	}
+	every := s.heartbeatEvery
+	if every <= 0 {
+		every = runHeartbeatEvery
+	}
+	var last time.Time
+	return func() {
+		if !last.IsZero() && time.Since(last) < every {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), remoteCancelPoll)
+		defer cancel()
+		if err := liveness.HeartbeatRun(ctx, runID); err != nil {
+			log.Warn().Err(err).Str("run_id", runID.String()).Msg("chat turn heartbeat failed")
+			return
+		}
+		last = time.Now()
+	}
+}
+
+// settleStaleRuns fails the session's runs whose process died mid-turn, so a
+// client reading the session stops waiting for them. It runs on the read
+// itself: whoever polls a dead run is what settles it, with no loop of its own.
+func (s *Service) settleStaleRuns(ctx context.Context, sessionID uuid.UUID, runs []domain.SessionRun) bool {
+	liveness, ok := s.activityStore.(port.RunLiveness)
+	if !ok {
+		return false
+	}
+	mine := make(map[uuid.UUID]bool)
+	var live []uuid.UUID
+	for _, handle := range s.liveRuns(sessionID) {
+		mine[handle.runID] = true
+		live = append(live, handle.runID)
+	}
+	dead := false
+	for _, run := range runs {
+		dead = dead || (run.Stale && !mine[run.ID])
+	}
+	if !dead {
+		return false
+	}
+	n, err := liveness.FailStaleRuns(ctx, sessionID, live)
+	if err != nil {
+		log.Warn().Err(err).Str("session_id", sessionID.String()).Msg("settling dead chat runs failed")
+		return false
+	}
+	if n > 0 {
+		log.Warn().Int("runs", n).Str("session_id", sessionID.String()).Msg("chat runs failed: their process died mid-turn")
+	}
+	return n > 0
 }
 
 func (s *Service) liveRuns(sessionID uuid.UUID) []*runHandle {

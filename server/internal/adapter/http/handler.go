@@ -1066,15 +1066,11 @@ func (h *Handler) sessionMessageStream(c *fiber.Ctx, sessionID uuid.UUID, req do
 			Choices: []streamChoiceEvent{choice},
 		}
 	}
-	// One `data:` frame, flushed. A write or flush failure here means the client
-	// is gone — callers use that to stop writing further frames, not to abort
-	// the run itself (see clientGone below).
-	writeFrame := func(w *bufio.Writer, chunk streamChunkEvent) error {
+	// One `data:` frame, flushed. False means the client is gone: nothing more
+	// is written to it, but the run itself is not aborted (see below).
+	writeFrame := func(out *sseWriter, chunk streamChunkEvent) bool {
 		data, _ := json.Marshal(chunk)
-		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
-			return err
-		}
-		return w.Flush()
+		return out.write("data: " + string(data) + "\n\n")
 	}
 
 	// The body stream writer runs after this handler returns, so the request
@@ -1095,26 +1091,23 @@ func (h *Handler) sessionMessageStream(c *fiber.Ctx, sessionID uuid.UUID, req do
 
 	c.Context().SetBodyStreamWriter(fasthttp.StreamWriter(func(w *bufio.Writer) {
 		defer streamCancel()
+		out := newSSEWriter(w, streamKeepAliveEvery)
+		defer out.close()
 
 		// A write failure here means the client is gone, but the run must not
 		// be cancelled for it: the answer is still worth producing and
 		// persisting even if nobody is left to read this stream — a client
 		// that reconnects later gets it from GET /v1/sessions/:id instead.
 		// Only a real user stop (POST .../cancel, handle.stop()) aborts a run.
-		// clientGone just stops further write attempts on a pipe already
-		// known to be broken.
-		var clientGone bool
-
+		// out just stops writing to a pipe already known to be broken.
 		var err error
 		if orchestrated {
 			var resp domain.AgentResponse
 			resp, err = h.sessionSvc.SendMessage(streamCtx, sessionID, req, policy)
 			if err == nil && resp.Message.Content != "" {
-				if writeErr := writeFrame(w, newChunk(streamChoiceEvent{
+				writeFrame(out, newChunk(streamChoiceEvent{
 					Index: 0, Delta: streamDeltaEvent{Content: resp.Message.Content},
-				})); writeErr != nil {
-					clientGone = true
-				}
+				}))
 			}
 		} else {
 			// The loop calls this whenever the text it has just streamed turned out
@@ -1124,29 +1117,15 @@ func (h *Handler) sessionMessageStream(c *fiber.Ctx, sessionID uuid.UUID, req do
 			// client can only show them as one message and then drop the first half
 			// when the real reply is committed.
 			segmented := agent.WithSegmentBreak(streamCtx, func() {
-				if clientGone {
-					return
-				}
-				if writeErr := writeFrame(w, newChunk(streamChoiceEvent{
+				writeFrame(out, newChunk(streamChoiceEvent{
 					Index: 0, Delta: streamDeltaEvent{Phase: "reasoning_end"},
-				})); writeErr != nil {
-					clientGone = true
-				}
+				}))
 			})
 			_, err = h.sessionSvc.SendMessageStream(segmented, sessionID, req, policy, func(token string) {
-				if clientGone {
-					return
-				}
-				if writeErr := writeFrame(w, newChunk(streamChoiceEvent{
+				writeFrame(out, newChunk(streamChoiceEvent{
 					Index: 0, Delta: streamDeltaEvent{Content: token},
-				})); writeErr != nil {
-					clientGone = true
-				}
+				}))
 			})
-		}
-
-		if clientGone {
-			return
 		}
 
 		// A turn the user stopped is not a failure, so it must not go out as an
@@ -1192,19 +1171,13 @@ func (h *Handler) sessionMessageStream(c *fiber.Ctx, sessionID uuid.UUID, req do
 				Index: 0, Delta: streamDeltaEvent{Content: message},
 			})
 			errChunk.Error = &errorDetail{Message: message, Type: errType}
-			if writeErr := writeFrame(w, errChunk); writeErr != nil {
-				return
-			}
-			fmt.Fprint(w, "data: [DONE]\n\n")
-			w.Flush()
+			writeFrame(out, errChunk)
+			out.write("data: [DONE]\n\n")
 			return
 		}
 
-		if writeErr := writeFrame(w, newChunk(streamChoiceEvent{Index: 0, FinishReason: "stop"})); writeErr != nil {
-			return
-		}
-		fmt.Fprint(w, "data: [DONE]\n\n")
-		w.Flush()
+		writeFrame(out, newChunk(streamChoiceEvent{Index: 0, FinishReason: "stop"}))
+		out.write("data: [DONE]\n\n")
 	}))
 
 	return nil

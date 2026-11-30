@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/registry"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 	"github.com/rs/zerolog/log"
 )
@@ -228,8 +229,15 @@ func (s *SessionStore) UpdateCLISessionID(ctx context.Context, id uuid.UUID, cli
 	return nil
 }
 
+// parkedTurnRequest is what quota_pending_request holds: the request, and who
+// sent it.
+type parkedTurnRequest struct {
+	domain.SessionMessageRequest
+	MemberUID string `json:"member_uid,omitempty"`
+}
+
 func (s *SessionStore) ParkPendingTurn(ctx context.Context, sessionID uuid.UUID, req domain.SessionMessageRequest, policy domain.ToolPolicy, resumeAt time.Time) error {
-	reqJSON, err := json.Marshal(req)
+	reqJSON, err := json.Marshal(parkedTurnRequest{SessionMessageRequest: req, MemberUID: registry.ActorUserIDFromContext(ctx)})
 	if err != nil {
 		return fmt.Errorf("marshal pending session turn request: %w", err)
 	}
@@ -285,9 +293,11 @@ func (s *SessionStore) TakePendingSessionTurn(ctx context.Context, now time.Time
 		return domain.PendingSessionTurn{}, false, fmt.Errorf("take pending session turn: %w", err)
 	}
 	pending := domain.PendingSessionTurn{SessionID: sessionID, ResumeAt: resumeAt}
-	if err := json.Unmarshal(reqJSON, &pending.Request); err != nil {
+	var parked parkedTurnRequest
+	if err := json.Unmarshal(reqJSON, &parked); err != nil {
 		return domain.PendingSessionTurn{}, false, fmt.Errorf("unmarshal pending session turn request: %w", err)
 	}
+	pending.Request, pending.MemberUID = parked.SessionMessageRequest, parked.MemberUID
 	if err := json.Unmarshal(policyJSON, &pending.Policy); err != nil {
 		return domain.PendingSessionTurn{}, false, fmt.Errorf("unmarshal pending session turn policy: %w", err)
 	}

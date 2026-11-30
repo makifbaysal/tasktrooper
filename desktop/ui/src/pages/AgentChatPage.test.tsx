@@ -268,6 +268,40 @@ describe("AgentChatPage server-driven typing indicator and focus refresh", () =>
     }
   });
 
+  it("leaves polling to the send while a message is in flight, and shows what it reads", async () => {
+    sessionActivity.mockReset().mockResolvedValue({ runs: [] });
+    sendSessionMessageWithRecovery.mockReset().mockReturnValue(new Promise(() => {}));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      renderChatPage("/agents/agent-1/chat/session-1");
+      const textarea = await screen.findByPlaceholderText(
+        "Type your message... (Enter to send, Shift+Enter for a new line)",
+      );
+      await waitFor(() => expect(sessionActivity).toHaveBeenCalled());
+      fireEvent.change(textarea, { target: { value: "hello" } });
+      fireEvent.keyDown(textarea, { key: "Enter" });
+      await waitFor(() => expect(sendSessionMessageWithRecovery).toHaveBeenCalled());
+      const sessionReads = getSession.mock.calls.length;
+      const activityReads = sessionActivity.mock.calls.length;
+
+      const { onSnapshot } = sendSessionMessageWithRecovery.mock.calls[0][2];
+      await act(async () => {
+        onSnapshot({
+          messages: [{ id: "m1", role: "user", content: "seen by the send's poll", created_at: "2026-09-23T10:01:00Z" }],
+          actions: [],
+          runs: [runningRun],
+        });
+      });
+      expect(await screen.findByText("seen by the send's poll")).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(getSession.mock.calls.length).toBe(sessionReads);
+      expect(sessionActivity.mock.calls.length).toBe(activityReads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refreshes the message list and session activity when the window regains focus", async () => {
     sessionActivity.mockReset().mockResolvedValue({ runs: [] });
 

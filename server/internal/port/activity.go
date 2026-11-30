@@ -25,9 +25,20 @@ type ActivityStore interface {
 	ListActiveRuns(ctx context.Context) ([]domain.SessionRun, error)
 }
 
+// RunLiveness tells a run another process is executing from one whose process
+// died. Optional: without it rows are only settled by InterruptedRunFailer.
+type RunLiveness interface {
+	// HeartbeatRun records that this process is still executing the run.
+	HeartbeatRun(ctx context.Context, runID uuid.UUID) error
+	// FailStaleRuns settles, as failed, the session's runs that read running
+	// with no sign of life. MUST re-check that in the one statement that
+	// writes, and never touch a run in live: the caller is executing those.
+	FailStaleRuns(ctx context.Context, sessionID uuid.UUID, live []uuid.UUID) (int, error)
+}
+
 // InterruptedRunFailer settles, as failed, every session run still marked
-// running. A run has no heartbeat, so only a process that knows no other one
-// runs turns against this database may call it, and only before it starts any.
+// running, heartbeat or not, so only a process that knows no other one runs
+// turns against this database may call it, and only before it starts any.
 type InterruptedRunFailer interface {
 	FailInterruptedRuns(ctx context.Context) (int, error)
 }

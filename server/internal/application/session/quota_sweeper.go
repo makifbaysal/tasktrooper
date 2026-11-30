@@ -83,9 +83,21 @@ func (s *Service) resumeParkedTurn(ctx context.Context, pending domain.PendingSe
 	if err != nil {
 		return err
 	}
+	// Set even when empty: whatever actor the sweeping pass carries did not
+	// send this turn, and its computer must not run it.
+	ctx = registry.ContextWithActorUserID(ctx, pending.MemberUID)
 	if sess.ExpiresAt != nil && time.Now().After(*sess.ExpiresAt) {
 		return nil
 	}
+
+	started := false
+	defer func() {
+		// The transcript already says the turn is queued; one that cannot even
+		// start (its member's computer is off) must say so there too.
+		if err != nil && !started {
+			s.appendAssistantError(ctx, sessionID, err)
+		}
+	}()
 
 	history, err := s.buildMessageHistory(ctx, sessionID)
 	if err != nil {
@@ -132,6 +144,7 @@ func (s *Service) resumeParkedTurn(ctx context.Context, pending domain.PendingSe
 	if err != nil {
 		return err
 	}
+	started = true
 	runCtx, cancelRun := context.WithCancel(runCtx)
 	defer cancelRun()
 	runCtx, endTurnScope := withTurnScope(runCtx, sessionID)
