@@ -14,6 +14,7 @@ export const whatsNew = {
       repoBounds: "La lecture du code, l'extraction des archives et les copies de travail des tâches restent dans leur dossier. Un fichier qui pointe hors de son dépôt n'est plus indexé.",
       modelChange: "Un changement de modèle d'embedding peut s'arrêter à mi-chemin sans laisser un index de recherche qui mélange deux modèles.",
       platformUpdate: "L'app fonctionne avec Electron 42, et les bibliothèques qu'elle embarque et qui servent à la compiler sont à jour.",
+      firstFetch: "Deux opérations qui récupèrent le même dépôt pour la première fois au même moment ne se gênent plus.",
     },
   },
   v0_3_21: {

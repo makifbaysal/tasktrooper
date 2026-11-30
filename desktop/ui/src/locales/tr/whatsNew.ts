@@ -14,6 +14,7 @@ export const whatsNew = {
       repoBounds: "Kod okuma, arşiv açma ve görev kopyaları kendi klasörünün içinde kalır. Deposunun dışına bağlanan bir dosya artık indekslenmez.",
       modelChange: "Embedding modelini değiştirme işlemi yarıda kalsa bile arama indeksinde iki model karışmaz.",
       platformUpdate: "Uygulama Electron 42 üzerinde çalışıyor; içindeki ve derlemesindeki kütüphaneler güncel.",
+      firstFetch: "Aynı depoyu ilk kez aynı anda çeken iki iş artık birbirine takılmıyor.",
     },
   },
   v0_3_21: {

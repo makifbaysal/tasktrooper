@@ -16,6 +16,7 @@ export const whatsNew = {
       repoBounds: "Reading code, unpacking archives and task checkouts stay inside their own folder. A file that links out of its repository is no longer indexed.",
       modelChange: "Changing the embedding model can stop halfway without leaving a search index that mixes two models.",
       platformUpdate: "The app runs on Electron 42, and the libraries it ships and is built with are up to date.",
+      firstFetch: "Two things that fetch the same repository for the first time at the same moment no longer trip over each other.",
     },
   },
   v0_3_21: {
