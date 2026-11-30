@@ -74,6 +74,7 @@ var claudeRules = []limitRule{
 }
 
 var openAIRules = []limitRule{
+	{prefixed("gpt-6"), limitsOf(1_050_000, 128_000)},
 	{prefixed("gpt-5"), limitsOf(400_000, 128_000)},
 	{prefixed("gpt-4.1"), limitsOf(1_047_576, 32_768)},
 	{prefixed("gpt-4o"), limitsOf(128_000, 16_384)},

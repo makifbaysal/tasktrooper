@@ -734,7 +734,7 @@ describe("account preflight: a way to run an agent", () => {
     const item = agentAccessItem({ ...none, providerIds: [] });
     expect(item).toMatchObject({ status: "missing", required: true });
     expect(item.remediation).toMatch(/Settings → LLM Connection → API connections/);
-    expect(item.remediation).toMatch(/Claude Code \(signed in\), OpenCode or Cursor/);
+    expect(item.remediation).toMatch(/Claude Code \(signed in\), OpenCode, Cursor or Antigravity/);
     expect(firstBlocker({ generatedAt: 1, ready: false, items: [item] })?.id).toBe("api-keys");
   });
 
@@ -743,6 +743,7 @@ describe("account preflight: a way to run an agent", () => {
       { claude: ok("claude"), claudeAccount: ok("claude-account") },
       { clis: [ok("opencode")] },
       { clis: [ok("cursor-agent")] },
+      { clis: [ok("agy")] },
     ]) {
       const item = agentAccessItem({ ...none, ...cli, providerIds: [] });
       expect(item.required, JSON.stringify(cli)).toBe(false);

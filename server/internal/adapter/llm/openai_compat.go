@@ -65,6 +65,9 @@ type chatRequest struct {
 	StreamOptions  *chatStreamOptions  `json:"stream_options,omitempty"`
 	ResponseFormat *chatResponseFormat `json:"response_format,omitempty"`
 	MaxTokens      int                 `json:"max_tokens,omitempty"`
+	// Set by shapeForModel in place of MaxTokens, for the models that need it.
+	MaxCompletionTokens int    `json:"max_completion_tokens,omitempty"`
+	ReasoningEffort     string `json:"reasoning_effort,omitempty"`
 }
 
 type chatStreamOptions struct {
@@ -225,6 +228,7 @@ func (c *openAICompatClient) Chat(ctx context.Context, req domain.AgentRequest) 
 		MaxTokens:      req.MaxTokens,
 	}
 	applyTools(&payload, tools)
+	shapeForModel(&payload)
 
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -308,6 +312,26 @@ func applyTools(payload *chatRequest, tools []toolDef) {
 	payload.Tools = tools
 	// Some local runtimes only emit tool calls when tool_choice is explicit.
 	payload.ToolChoice = "auto"
+}
+
+// shapeForModel moves a request onto the parameters OpenAI's newer models
+// take. The reasoning families answer 400 to max_tokens, and gpt-6-luna calls
+// functions over Chat Completions only with reasoning_effort "none" (its
+// default, medium, would also spend a small output cap on reasoning alone).
+//
+// It goes by OpenAI's own bare id: "openai/gpt-6-luna" is a router's name for
+// the model, and "gpt-oss" runs on servers that know only max_tokens.
+func shapeForModel(payload *chatRequest) {
+	id := strings.ToLower(payload.Model)
+	for _, family := range []string{"gpt-6", "gpt-5", "o1", "o3", "o4"} {
+		if id == family || strings.HasPrefix(id, family+"-") || strings.HasPrefix(id, family+".") {
+			payload.MaxCompletionTokens, payload.MaxTokens = payload.MaxTokens, 0
+			break
+		}
+	}
+	if id == "gpt-6-luna" || strings.HasPrefix(id, "gpt-6-luna-") {
+		payload.ReasoningEffort = "none"
+	}
 }
 
 type streamChunk struct {
@@ -410,6 +434,7 @@ func (c *openAICompatClient) ChatStream(ctx context.Context, req domain.AgentReq
 		MaxTokens:      req.MaxTokens,
 	}
 	applyTools(&payload, tools)
+	shapeForModel(&payload)
 
 	body, err := json.Marshal(payload)
 	if err != nil {

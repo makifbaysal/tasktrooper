@@ -66,7 +66,7 @@ export interface RunnerConfigInputs {
 export const EMBEDDING_MODEL = "nomic-embed-text-v1.5";
 
 /** The CLIs the runner execs, whose directories PATH must reach. */
-const RUNNER_CLIS = ["claude", "git", "opencode", "cursor-agent", "appium"] as const;
+const RUNNER_CLIS = ["claude", "git", "opencode", "cursor-agent", "agy", "appium"] as const;
 
 /**
  * The environment the runner child inherits: this process's, minus what would
@@ -74,7 +74,7 @@ const RUNNER_CLIS = ["claude", "git", "opencode", "cursor-agent", "appium"] as c
  * found.
  *
  * The runner reads none of this for configuration — that is the stdin
- * document — but it spawns `claude`, `git`, `cursor-agent`, `opencode`, the
+ * document — but it spawns `claude`, `git`, `cursor-agent`, `opencode`, `agy`, the
  * Appium hub and the executor, and the shebang of `claude` and `appium` is
  * `#!/usr/bin/env node`: launchd's PATH has no node in it, so a GUI-launched
  * runner would fail every session with "env: node: No such file or directory"
@@ -155,6 +155,7 @@ export function runnerConfig(inputs: RunnerConfigInputs): string {
   const emulator = emulatorPathFor(preflight);
   const cursorAgent = itemById(preflight, "cursor-agent");
   const opencode = itemById(preflight, "opencode");
+  const antigravity = itemById(preflight, "agy");
   const executor = itemById(preflight, "executor");
   const claude = itemById(preflight, "claude");
   const executorBin = executor?.status === "ok" && executor.path ? executor.path : "";
@@ -176,7 +177,7 @@ export function runnerConfig(inputs: RunnerConfigInputs): string {
     workspace_dir: settings.workspaceDir,
     git_bin: itemById(preflight, "git")?.path ?? "",
 
-    // The mobile toolchain and the three host-executed CLIs, all OMITTED
+    // The mobile toolchain and the four host-executed CLIs, all OMITTED
     // rather than sent empty when this computer does not have them. The runner
     // refuses an empty path and treats an absent field as "this computer
     // cannot do that part" — a state it reports itself, instead of exec'ing ""
@@ -193,6 +194,7 @@ export function runnerConfig(inputs: RunnerConfigInputs): string {
     ...(claude?.status === "ok" && claude.path ? { claude_bin: claude.path } : {}),
     ...(cursorAgent?.status === "ok" && cursorAgent.path ? { cursor_agent_bin: cursorAgent.path } : {}),
     ...(opencode?.status === "ok" && opencode.path ? { opencode_bin: opencode.path } : {}),
+    ...(antigravity?.status === "ok" && antigravity.path ? { antigravity_bin: antigravity.path } : {}),
 
     // The executor, which the runner starts and hands the providers to. Its
     // data directory travels with it; without an executor neither is sent and

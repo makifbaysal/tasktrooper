@@ -31,6 +31,9 @@ const (
 	// keepaliveEvery posts an empty chunk while a call is quiet, so the
 	// control plane can tell a silent agent from a computer that is gone.
 	keepaliveEvery = time.Minute
+	// maxBodyPost bounds one body post; the control plane refuses a chunk
+	// over 4 MiB, and that ends the call.
+	maxBodyPost = 1 << 20
 	// defaultHelloEvery is used until the control plane names its own.
 	defaultHelloEvery = 30 * time.Minute
 
@@ -373,15 +376,22 @@ func (w *mailboxWriter) send(final bool) error {
 	if len(chunk) == 0 && final {
 		return nil
 	}
-	if _, err := w.post(w.ctx, mailboxCallsPath+w.id+"/body?seq="+strconv.Itoa(seq), chunk); err != nil {
-		w.requeue(chunk)
-		return err
+	for {
+		part := chunk[:min(len(chunk), maxBodyPost)]
+		if _, err := w.post(w.ctx, mailboxCallsPath+w.id+"/body?seq="+strconv.Itoa(seq), part); err != nil {
+			w.requeue(chunk)
+			return err
+		}
+		seq++
+		w.mu.Lock()
+		w.seq = seq
+		w.lastPost = time.Now()
+		w.mu.Unlock()
+		chunk = chunk[len(part):]
+		if len(chunk) == 0 {
+			return nil
+		}
 	}
-	w.mu.Lock()
-	w.seq = seq + 1
-	w.lastPost = time.Now()
-	w.mu.Unlock()
-	return nil
 }
 
 func (w *mailboxWriter) requeue(chunk []byte) {

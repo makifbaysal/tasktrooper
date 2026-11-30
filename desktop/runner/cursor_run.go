@@ -179,16 +179,22 @@ func (s *runnerServer) prepareCursorRun(p cursorRunParams) (preparedCursorRun, *
 // writeMCPRun in mcp.go: a half-written file is still a file with a token in
 // it, and the caller defers this before it looks at the error.
 func writeCursorMCP(dir string, m *mcpConfig) (func(), *rpcError) {
+	return writeWorkspaceMCP(dir, cursorMCPRelPath, "url", m)
+}
+
+// writeWorkspaceMCP is writeCursorMCP for any CLI that reads its MCP servers
+// from one JSON file in the workspace; urlKey is what that CLI calls the URL.
+func writeWorkspaceMCP(dir, relPath, urlKey string, m *mcpConfig) (func(), *rpcError) {
 	noop := func() {}
 	if m == nil {
 		return noop, nil
 	}
 
-	path := filepath.Join(dir, cursorMCPRelPath)
+	path := filepath.Join(dir, relPath)
 	original, readErr := os.ReadFile(path)
 	existed := readErr == nil
 	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
-		return noop, failure(codeInternal, "could not read the workspace's %s: %v", cursorMCPRelPath, readErr)
+		return noop, failure(codeInternal, "could not read the workspace's %s: %v", relPath, readErr)
 	}
 
 	doc := map[string]any{}
@@ -198,7 +204,7 @@ func writeCursorMCP(dir string, m *mcpConfig) (func(), *rpcError) {
 			// parse back is a file it cannot restore, and guessing at
 			// somebody's broken JSON is how a developer's real config gets
 			// replaced with ours permanently.
-			return noop, failure(codeBadRequest, "the workspace's %s is not valid JSON; this runner will not overwrite a file it cannot restore", cursorMCPRelPath)
+			return noop, failure(codeBadRequest, "the workspace's %s is not valid JSON; this runner will not overwrite a file it cannot restore", relPath)
 		}
 	}
 	servers, _ := doc["mcpServers"].(map[string]any)
@@ -206,37 +212,37 @@ func writeCursorMCP(dir string, m *mcpConfig) (func(), *rpcError) {
 		servers = map[string]any{}
 	}
 	servers[m.serverName] = map[string]any{
-		"url":     m.url,
+		urlKey:    m.url,
 		"headers": map[string]string{"Authorization": "Bearer " + m.token},
 	}
 	doc["mcpServers"] = servers
 
 	encoded, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		return noop, failure(codeInternal, "could not encode %s: %v", cursorMCPRelPath, err)
+		return noop, failure(codeInternal, "could not encode %s: %v", relPath, err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return noop, failure(codeInternal, "could not create the workspace's .cursor directory: %v", err)
+		return noop, failure(codeInternal, "could not create the directory of the workspace's %s: %v", relPath, err)
 	}
 	if !existed {
 		// Written before the token lands: a runner killed mid-run skips the
 		// restore below, and an agent's own `git add -A` must never be what
 		// carries the bearer token into the repository's history.
-		excludeFromGit(dir, "/"+cursorMCPRelPath)
+		excludeFromGit(dir, "/"+relPath)
 	}
 	if err := os.WriteFile(path, encoded, 0o600); err != nil {
-		return noop, failure(codeInternal, "could not write %s: %v", cursorMCPRelPath, err)
+		return noop, failure(codeInternal, "could not write %s: %v", relPath, err)
 	}
 
 	restore := func() {
 		if !existed {
 			if rmErr := os.Remove(path); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
-				log.Error().Err(rmErr).Str("path", path).Msg("could not remove the cursor MCP config this run wrote; a token may still be in the workspace")
+				log.Error().Err(rmErr).Str("path", path).Msg("could not remove the MCP config this run wrote; a token may still be in the workspace")
 			}
 			return
 		}
 		if wErr := os.WriteFile(path, original, 0o600); wErr != nil {
-			log.Error().Err(wErr).Str("path", path).Msg("could not restore the workspace's cursor MCP config; a token may still be in it")
+			log.Error().Err(wErr).Str("path", path).Msg("could not restore the workspace's MCP config; a token may still be in it")
 		}
 	}
 	return restore, nil
@@ -261,6 +267,25 @@ func (s *runnerServer) handleCursorRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.serveArgvRun(w, r, body, req, prepared, argvCLI{
+		method:   "cursor.run",
+		writeMCP: writeCursorMCP,
+		spawn: func(ctx context.Context, c *call) (any, *rpcError) {
+			return spawnCursor(ctx, c, prepared.dir, prepared.args, prepared.prompt, prepared.env)
+		},
+	})
+}
+
+// argvCLI is what differs between the CLIs that take their prompt in argv and
+// their MCP servers from a file in the workspace.
+type argvCLI struct {
+	method   string
+	writeMCP func(dir string, m *mcpConfig) (func(), *rpcError)
+	spawn    func(ctx context.Context, c *call) (any, *rpcError)
+}
+
+// serveArgvRun queues and streams one prepared run.
+func (s *runnerServer) serveArgvRun(w http.ResponseWriter, r *http.Request, body []byte, req cursorRunRequest, prepared preparedCursorRun, cli argvCLI) {
 	id := req.ID
 	if id == "" {
 		id = newCallID()
@@ -272,7 +297,7 @@ func (s *runnerServer) handleCursorRun(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.leaveRun()
 
-	run, releaseSlot, queued := s.queueDurable(w, r, id, "cursor.run")
+	run, releaseSlot, queued := s.queueDurable(w, r, id, cli.method)
 	if !queued {
 		return
 	}
@@ -282,7 +307,7 @@ func (s *runnerServer) handleCursorRun(w http.ResponseWriter, r *http.Request) {
 	// into the workspace's own config file while it waits — and restored when
 	// the run ends, which may be long after this request does.
 	surface := s.openCLISurface(run.ctx, id, req.Workspace, prepared.mcp, surfaceToolPolicy(prepared.mcp, nil), req.Env, prepared.timeout)
-	restoreMCP, mcpErr := writeCursorMCP(prepared.dir, surface.mcp)
+	restoreMCP, mcpErr := cli.writeMCP(prepared.dir, surface.mcp)
 	if mcpErr != nil {
 		restoreMCP()
 		surface.close()
@@ -316,7 +341,7 @@ func (s *runnerServer) handleCursorRun(w http.ResponseWriter, r *http.Request) {
 			defer stopTimeout()
 		}
 
-		result, callErr := spawnCursor(spawnCtx, c, prepared.dir, prepared.args, prepared.prompt, prepared.env)
+		result, callErr := cli.spawn(spawnCtx, c)
 		if callErr == nil && runCtx.Err() != nil {
 			callErr = failure(codeCancelled, "the call was cancelled")
 		}
@@ -337,14 +362,19 @@ func spawnCursor(ctx context.Context, c *call, dir string, args []string, prompt
 	argv = append(argv, args...)
 	argv = append(argv, "--", prompt)
 
-	cmd, err := commandFor(c.cfg.cursorAgentBin, argv...)
+	return spawnArgvCLI(ctx, c, "Cursor", c.cfg.cursorAgentBin, dir, argv, env)
+}
+
+// spawnArgvCLI is the part of spawnCursor every argv-prompt CLI shares.
+func spawnArgvCLI(ctx context.Context, c *call, name, bin, dir string, argv, env []string) (any, *rpcError) {
+	cmd, err := commandFor(bin, argv...)
 	if err != nil {
 		return nil, failure(codeNotReady, "%v", err)
 	}
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
-	// cursor-agent has no stdin-prompt mode (see the file header); leaving
-	// Stdin nil gives it the null device rather than this process's own,
+	// The prompt is in argv (see the file header); leaving
+	// Stdin nil gives the CLI the null device rather than this process's own,
 	// which it has no business reading from.
 
 	stdout, err := cmd.StdoutPipe()
@@ -359,10 +389,10 @@ func spawnCursor(ctx context.Context, c *call, dir string, args []string, prompt
 	started := time.Now()
 	group, err := startProcessGroup(cmd)
 	if err != nil {
-		return nil, failure(codeInternal, "could not start %s: %v", c.cfg.cursorAgentBin, err)
+		return nil, failure(codeInternal, "could not start %s: %v", bin, err)
 	}
 	defer group.release()
-	log.Info().Str("call", c.id).Int("pid", cmd.Process.Pid).Str("dir", dir).Msg("cursor session started")
+	log.Info().Str("call", c.id).Int("pid", cmd.Process.Pid).Str("dir", dir).Str("cli", name).Msg("agent cli session started")
 
 	forwardCtx, stopForwarding := context.WithCancel(ctx)
 	defer stopForwarding()
@@ -393,7 +423,7 @@ func spawnCursor(ctx context.Context, c *call, dir string, args []string, prompt
 	case runErr = <-waitErr:
 	case <-time.After(claudeReapTimeout):
 		close(exited)
-		return nil, failure(codeInternal, "the Cursor session would not exit %s after being killed", claudeReapTimeout)
+		return nil, failure(codeInternal, "the %s session would not exit %s after being killed", name, claudeReapTimeout)
 	}
 	close(exited)
 
@@ -408,7 +438,7 @@ func spawnCursor(ctx context.Context, c *call, dir string, args []string, prompt
 			result.Signal = status.Signal().String()
 		}
 	default:
-		return nil, failure(codeInternal, "waiting for the Cursor session: %v", runErr)
+		return nil, failure(codeInternal, "waiting for the %s session: %v", name, runErr)
 	}
 
 	select {
@@ -419,7 +449,7 @@ func spawnCursor(ctx context.Context, c *call, dir string, args []string, prompt
 	default:
 	}
 
-	log.Info().Str("call", c.id).Int("exit", result.ExitCode).Dur("took", time.Since(started)).Msg("cursor session finished")
+	log.Info().Str("call", c.id).Int("exit", result.ExitCode).Dur("took", time.Since(started)).Str("cli", name).Msg("agent cli session finished")
 	return result, nil
 }
 

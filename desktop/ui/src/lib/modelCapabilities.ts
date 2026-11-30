@@ -15,6 +15,7 @@ const VISION = [
   "llava",
   "gpt-4o",
   "gpt-5",
+  "gpt-6",
   "claude-3",
   "claude-4",
   "claude-5",
