@@ -3,6 +3,7 @@ package indexer_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 
@@ -239,6 +240,59 @@ func TestStaleIndexIsReEmbeddedWhole(t *testing.T) {
 	}
 	if idx.EmbeddingModel != "model-b" {
 		t.Fatalf("index still records %q after re-embedding with model-b", idx.EmbeddingModel)
+	}
+}
+
+func TestAModelChangeThatStoppedHalfWayLeavesNoMixedIndex(t *testing.T) {
+	for _, indexedBefore := range []bool{true, false} {
+		t.Run(fmt.Sprintf("indexed before: %v", indexedBefore), func(t *testing.T) {
+			store := newFakeIndexStore()
+			dims, stopAfter, calls := 768, 0, 0
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			llm := &fakeLLM{embedFn: func(context.Context, string, string) ([]float32, error) {
+				if calls++; stopAfter > 0 && calls > stopAfter {
+					cancel()
+					return nil, context.Canceled
+				}
+				return make([]float32, dims), nil
+			}}
+			svc := indexer.NewService(
+				store, llm,
+				mapper.NewService(domain.MappingConfig{Enabled: true, MaxFiles: 50, TreeMaxDepth: 4}),
+				chunker.DefaultRegistry(),
+				domain.IndexerConfig{Enabled: true, TopK: 5, ReindexOnChange: true, Concurrency: 1},
+				domain.GraphConfig{Enabled: true}, "embed-model",
+			)
+			session, want := uuid.New(), 11
+			pass := func(ctx context.Context, model string, n int) (domain.WorkspaceIndex, error) {
+				svc.SetEmbeddingResolver(&fakeEmbeddingResolver{model: model, dims: n})
+				dims, calls = n, 0
+				return svc.IndexSession(ctx, session, mapperFixtureRoot())
+			}
+			if indexedBefore {
+				if _, err := pass(context.Background(), "model-a", 768); err != nil {
+					t.Fatalf("first pass: %v", err)
+				}
+			}
+			stopAfter = want - 1
+			if _, err := pass(ctx, "model-b", 1536); err == nil {
+				t.Fatal("the pass was to stop half way")
+			}
+			stopAfter = 0
+			idx, err := pass(context.Background(), "model-a", 768)
+			if err != nil {
+				t.Fatalf("last pass: %v", err)
+			}
+			if len(store.chunks[idx.ID]) != want {
+				t.Fatalf("the index holds %d chunks, want %d", len(store.chunks[idx.ID]), want)
+			}
+			for _, c := range store.chunks[idx.ID] {
+				if len(c.Embedding) != 768 {
+					t.Fatalf("%s %s has a vector of the model that was given up (%d dimensions)", c.FilePath, c.SymbolName, len(c.Embedding))
+				}
+			}
+		})
 	}
 }
 
