@@ -68,6 +68,8 @@ func (s *Service) postAfterDeployComments(ctx context.Context, r domain.Release)
 	}
 }
 
+const releaseMoveFailedComment = "The release finished, but this task could not be moved to released because of an unexpected error. The change is in production; move the task to released by hand."
+
 // releaseTasks moves every task to released, but only the ones still sitting
 // where the release left them: a task already released is a no-op, and
 // a task a human moved elsewhere (need_revision, blocked) is left alone — the
@@ -106,7 +108,19 @@ func (s *Service) releaseTasks(ctx context.Context, r domain.Release, actor doma
 				continue
 			}
 			log.Warn().Err(err).Str("task_id", t.ID.String()).Msg("release: moving a finished release's task to released failed")
+			s.commentReleaseMoveFailed(ctx, r.RepositoryID, t.ID)
 		}
+	}
+}
+
+// commentReleaseMoveFailed tells a person why a shipped task still sits in
+// done; the error itself stays in the log, it may carry internals.
+func (s *Service) commentReleaseMoveFailed(ctx context.Context, repositoryID, taskID uuid.UUID) {
+	if _, err := s.tasks.AddComment(ctx, repositoryID, taskID, domain.CreateTaskCommentRequest{
+		AuthorType: "system",
+		Content:    releaseMoveFailedComment,
+	}); err != nil {
+		log.Warn().Err(err).Str("task_id", taskID.String()).Msg("release: commenting on a task left in done failed")
 	}
 }
 

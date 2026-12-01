@@ -2,6 +2,7 @@ package release
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -46,4 +47,20 @@ func TestFinishJudgesAnInstrumentationTask(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFinishTellsAPersonWhenTheInstrumentationCheckFails(t *testing.T) {
+	f := newFinishFixture()
+	repositoryID := uuid.New()
+	task := domain.BoardTask{ID: uuid.New(), RepositoryID: repositoryID, Column: domain.TaskColumnDone, Key: "T-1"}
+	f.tasks.tasks[task.ID] = task
+	f.tasks.instrumentation = errors.New("dial tcp 10.0.0.1:5432: connection refused")
+	r, err := f.store.Create(context.Background(), domain.Release{RepositoryID: repositoryID, Status: domain.ReleaseAwaitingVerdict}, []uuid.UUID{task.ID})
+	require.NoError(t, err)
+
+	_, err = f.svc.Finish(context.Background(), r.ID, domain.ReleaseActorAgent, "clean")
+	require.NoError(t, err)
+	assert.Equal(t, domain.TaskColumnDone, f.tasks.tasks[task.ID].Column)
+	require.Len(t, f.tasks.comments, 1)
+	assert.Equal(t, releaseMoveFailedComment, f.tasks.comments[0].Content)
 }
