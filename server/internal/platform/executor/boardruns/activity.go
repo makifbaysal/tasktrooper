@@ -72,8 +72,14 @@ func newActivityLog(dir string, secrets []string) *activityLog {
 	return &activityLog{dir: dir, redact: executorapi.NewRedactor(secrets...), runs: map[uuid.UUID]*activityRun{}}
 }
 
+// path is the run's file, or "" (which opens nothing) for a name that would
+// leave the directory.
 func (a *activityLog) path(id uuid.UUID) string {
-	return filepath.Join(a.dir, id.String()+activitySuffix)
+	name := id.String() + activitySuffix
+	if strings.Contains(name, "..") || strings.ContainsAny(name, `/\`) {
+		return ""
+	}
+	return filepath.Join(a.dir, name)
 }
 
 // begin makes the run's file, so the app knows the run is this computer's
