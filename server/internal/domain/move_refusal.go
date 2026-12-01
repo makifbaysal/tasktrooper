@@ -28,8 +28,10 @@ func IsMoveRefusal(err error) bool {
 	var criteria *CriteriaGateError
 	var workOrder *WorkOrderGateError
 	var stage *StageNotOnWorkflowError
+	var instrumentation *InstrumentationGateError
 	return errors.As(err, &refused) || errors.As(err, &criteria) ||
 		errors.As(err, &workOrder) || errors.As(err, &stage) ||
+		errors.As(err, &instrumentation) ||
 		errors.Is(err, ErrReviewChainIncomplete) ||
 		errors.Is(err, ErrReviewStageRejected) ||
 		errors.Is(err, ErrReviewStageSkipped)

@@ -1,0 +1,111 @@
+# TaskTrooper OpenTelemetry convention v1: what a component's telemetry must
+# carry for the console to read it. Plain OpenTelemetry, no SDK of ours. Names
+# are OpenTelemetry semantic conventions (checked against v1.45.0) except the
+# tasktrooper.* ones. Human version: docs/otel-conventions.md. Loaded by
+# server/internal/application/signals; judged by domain.JudgeOTelConvention.
+#
+# A published version is never edited in a way that fails data that passed:
+# add v<N+1>.yaml instead.
+#
+# attributes: on says where it is read. resource: every resource. span: at
+# least one span. sdk_languages limits a span attribute to spans whose
+# resource has that telemetry.sdk.language (the rest cannot carry it).
+# match: sha | environment | component | version.
+# signals: any one alternative of any_of satisfies it. feeds are the console
+# signals it lets auto-bind, through the recipes listed at the end only.
+version: 1
+semconv: "1.45.0"
+roles: [backend, worker, frontend, mobile, desktop, data, game]
+attributes:
+  - {key: service.name, level: required, on: resource}
+  - {key: service.version, level: required, on: resource, match: sha}
+  - {key: deployment.environment.name, level: required, on: resource, match: environment}
+  - {key: tasktrooper.component, level: required, on: resource, match: component}
+  - {key: tasktrooper.convention.version, level: required, on: resource, match: version}
+  - {key: vcs.ref.head.revision, level: optional, on: resource, match: sha}
+  - {key: vcs.repository.url.full, level: optional, on: resource}
+  - {key: service.namespace, level: optional, on: resource}
+
+  - {key: session.id, level: required, on: span, roles: [frontend], sdk_languages: [webjs]}
+  - {key: session.id, level: required, on: span, roles: [mobile]}
+  - {key: browser.platform, level: optional, on: resource, roles: [frontend]}
+  - {key: browser.mobile, level: optional, on: resource, roles: [frontend]}
+  - {key: browser.language, level: optional, on: resource, roles: [frontend]}
+  - {key: browser.brands, level: optional, on: resource, roles: [frontend]}
+
+  - {key: os.name, level: required, on: resource, roles: [mobile]}
+  - {key: os.version, level: required, on: resource, roles: [mobile]}
+  - {key: device.model.identifier, level: required, on: resource, roles: [mobile]}
+  - {key: device.manufacturer, level: optional, on: resource, roles: [mobile]}
+  - {key: os.name, level: optional, on: resource, roles: [desktop, game]}
+  - {key: os.version, level: optional, on: resource, roles: [desktop, game]}
+signals:
+  - id: http_server
+    level: required
+    roles: [backend]
+    any_of:
+      - {metric: http.server.request.duration, attributes: [http.request.method, http.route, http.response.status_code]}
+      - {span: server, attributes: [http.request.method, http.route, http.response.status_code]}
+    feeds: [http.requests, http.error_ratio, http.latency]
+  - id: consumer
+    level: optional
+    roles: [worker]
+    any_of:
+      - {span: consumer, attributes: [messaging.destination.name, messaging.operation.name]}
+    feeds: [queue.consume_rate, process.errors]
+  - id: operations
+    level: required
+    roles: [worker, data, game, desktop, mobile]
+    any_of:
+      - {span: any}
+  - id: web_vitals
+    level: required
+    roles: [frontend]
+    any_of:
+      - {event: browser.web_vital, attributes: [browser.web_vital.name, browser.web_vital.value]}
+    feeds: [web.lcp, web.inp, web.cls]
+  - id: js_errors
+    level: optional
+    roles: [frontend]
+    any_of:
+      - {event: exception, attributes: [exception.type]}
+    feeds: [web.js_errors]
+  # OpenTelemetry has no ANR event; crashes and ANRs are read from the crash
+  # SDK or the store through a binding.
+  - id: crashes
+    level: optional
+    roles: [mobile, desktop, game]
+    any_of:
+      - {binding: mobile.crash_free_users}
+      - {binding: mobile.crash_rate}
+      - {binding: errors.issues}
+      - {event: app.crash, attributes: [app.crash.id]}
+  - id: anrs
+    level: optional
+    roles: [mobile]
+    any_of:
+      - {binding: mobile.anr_rate}
+  - id: traces
+    level: optional
+    any_of:
+      - {span: any}
+    feeds: [traces.spans]
+  - id: logs
+    level: optional
+    any_of:
+      - {event: any}
+    feeds: [logs.lines]
+# The console cards and what feeds each: kept in step with the table in
+# docs/otel-conventions.md.
+cards:
+  - {card: golden_signals, signals: [http_server, consumer, web_vitals], reads: [service.name, deployment.environment.name, http.route, http.response.status_code]}
+  - {card: endpoints, signals: [http_server], reads: [service.name, http.request.method, http.route, http.response.status_code]}
+  - {card: queues, signals: [consumer], reads: [service.name, messaging.destination.name]}
+  - {card: traces, signals: [traces], reads: [service.name, deployment.environment.name]}
+  - {card: logs, signals: [logs], reads: [service.name, deployment.environment.name]}
+  - {card: errors, signals: [js_errors], reads: [service.name, exception.type]}
+  - {card: web, signals: [web_vitals, js_errors], reads: [service.name, browser.web_vital.name, browser.web_vital.value, session.id]}
+  - {card: mobile, signals: [crashes, anrs], reads: [os.name, os.version, device.model.identifier, session.id]}
+  - {card: deploy_impact, signals: [http_server], reads: [service.version, deployment.environment.name]}
+  - {card: readiness, signals: [], reads: [tasktrooper.convention.version, tasktrooper.component]}
+recipes: [otel-http, tasktrooper-telemetry, tempo-service, loki-service, loki-web-vitals]
