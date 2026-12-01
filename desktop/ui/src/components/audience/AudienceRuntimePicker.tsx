@@ -27,8 +27,8 @@ export function AudienceRuntimePicker({ runtime, onChange }: { runtime: Audience
   const [open, setOpen] = useState(false);
   const [providers, setProviders] = useState<LLMProviderView[]>([]);
   const [endpoints, setEndpoints] = useState<LLMEndpoint[]>([]);
-  const [provider, setProvider] = useState(runtime.chosen ? (runtime.provider ?? "") : "");
-  const [model, setModel] = useState(runtime.chosen ? (runtime.model ?? "") : "");
+  const [provider, setProvider] = useState(runtime.provider ?? "");
+  const [model, setModel] = useState(runtime.model ?? "");
   const [models, setModels] = useState<string[]>([]);
   const [hasCliDefault, setHasCliDefault] = useState(false);
   const [loadingModels, setLoadingModels] = useState(false);
@@ -97,8 +97,8 @@ export function AudienceRuntimePicker({ runtime, onChange }: { runtime: Audience
       const next = await api.setAudienceRuntime(nextProvider, nextModel);
       onChange(next);
       if (!nextProvider) {
-        setProvider("");
-        setModel("");
+        setProvider(next.provider ?? "");
+        setModel(next.model ?? "");
       }
       setOpen(false);
       toast.success(t("audienceHub.runtime.saved"));
@@ -111,7 +111,9 @@ export function AudienceRuntimePicker({ runtime, onChange }: { runtime: Audience
 
   const current = runtime.chosen
     ? [runtime.provider, runtime.model].filter(Boolean).join(" · ")
-    : t("audienceHub.runtime.followsAgent", { agent: runtime.agent ?? "" });
+    : [t("audienceHub.runtime.followsAgent", { agent: runtime.agent ?? "" }), runtime.provider, runtime.model]
+        .filter(Boolean)
+        .join(" · ");
 
   return (
     <div className="rounded-lg border border-border bg-card px-4 py-3">
