@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { catalogSyncBusy } from "@/hooks/useCatalogSync";
 import { useI18n } from "@/hooks/useI18n";
 import {
   TEAM_TEMPLATES,
@@ -14,8 +15,8 @@ import {
   type TeamTemplateId,
 } from "@/lib/teamTemplates";
 
-const EMPTY_RETRY_MS = 2000;
-const EMPTY_RETRIES = 15;
+const ROSTER_RETRY_MS = 2000;
+const ROSTER_RETRIES = 60;
 
 interface TeamAgentsEditorProps {
   /** First run starts from nothing and needs a template pick; editing starts from the current enabled set. */
@@ -41,71 +42,81 @@ export function TeamAgentsEditor({
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [templateId, setTemplateId] = useState<TeamTemplateId | null>(null);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // What the person switched by hand, kept apart from the template so that
+  // agents arriving after the pick still get the template's answer.
+  const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [emptyRetries, setEmptyRetries] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [retries, setRetries] = useState(0);
 
   const load = useCallback(async () => {
     setLoadError("");
     try {
+      // Asked before the roster: a sync that had ended by then has every agent
+      // in the list read after it.
+      const status = await api.getCatalogStatus().catch(() => null);
       const { agents: list } = await api.listAgents();
-      const loaded = list ?? [];
-      setAgents(loaded);
-      if (startFrom === "current") {
-        const ids = new Set(
-          loaded.filter((agent) => agent.enabled).map((agent) => agent.id),
-        );
-        for (const id of coreAgentIds(loaded)) ids.add(id);
-        setSelected(ids);
-      }
+      setAgents(list ?? []);
+      setSyncing(catalogSyncBusy(status?.progress));
     } catch (e) {
       setAgents(null);
       setLoadError(e instanceof Error ? e.message : t("setup.team.loadFailed"));
     }
-  }, [t, startFrom]);
+  }, [t]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  // A workspace created a moment ago gets its catalog agents a few seconds
-  // later (the pod's first-sight sync), so an empty roster is asked again.
-  useEffect(() => {
-    if (!agents || agents.length > 0 || emptyRetries >= EMPTY_RETRIES) return;
-    const timer = setTimeout(() => {
-      setEmptyRetries((n) => n + 1);
-      void load();
-    }, EMPTY_RETRY_MS);
-    return () => clearTimeout(timer);
-  }, [agents, emptyRetries, load]);
+  const incomplete = agents !== null && (agents.length === 0 || syncing);
 
-  const preparing = agents !== null && agents.length === 0 && emptyRetries < EMPTY_RETRIES;
+  // A workspace created a moment ago gets its catalog agents one by one
+  // (the pod's first-sight sync), so a roster that is empty or still being
+  // filled is asked again.
+  useEffect(() => {
+    if (!incomplete || retries >= ROSTER_RETRIES) return;
+    const timer = setTimeout(() => {
+      setRetries((n) => n + 1);
+      void load();
+    }, ROSTER_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [incomplete, retries, load]);
+
+  const preparing = incomplete && retries < ROSTER_RETRIES;
 
   const coreIds = useMemo(
     () => (agents ? new Set(coreAgentIds(agents)) : new Set<string>()),
     [agents],
   );
 
+  const selected = useMemo(() => {
+    const list = agents ?? [];
+    const template = TEAM_TEMPLATES.find((entry) => entry.id === templateId);
+    const ids = new Set(
+      template
+        ? templateAgentIds(list, template)
+        : startFrom === "current"
+          ? list.filter((agent) => agent.enabled).map((agent) => agent.id)
+          : [],
+    );
+    for (const [id, on] of overrides) {
+      if (on) ids.add(id);
+      else ids.delete(id);
+    }
+    for (const id of coreIds) ids.add(id);
+    return ids;
+  }, [agents, templateId, startFrom, overrides, coreIds]);
+
   const pickTemplate = (id: TeamTemplateId) => {
-    if (!agents) return;
-    const template = TEAM_TEMPLATES.find((entry) => entry.id === id);
-    if (!template) return;
-    const ids = new Set(templateAgentIds(agents, template));
-    for (const coreId of coreIds) ids.add(coreId);
     setTemplateId(id);
-    setSelected(ids);
+    setOverrides(new Map());
     setSaveError("");
   };
 
   const toggle = (id: string, on: boolean) => {
     if (coreIds.has(id) && !on) return;
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+    setOverrides((prev) => new Map(prev).set(id, on));
   };
 
   const ready = startFrom === "current" || templateId !== null;
@@ -242,7 +253,7 @@ export function TeamAgentsEditor({
               : undefined
           }
         >
-          <Button disabled={!ready || saving} onClick={() => void confirm()}>
+          <Button disabled={!ready || saving || (startFrom === "template" && preparing)} onClick={() => void confirm()}>
             {confirmLabel}
           </Button>
         </div>
