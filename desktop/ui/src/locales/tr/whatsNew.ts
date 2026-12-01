@@ -8,6 +8,16 @@ export const whatsNew = {
     help: "TaskTrooper'ın son sürümünde nelerin değiştiğini gör.",
     open: "Yenilikleri göster",
   },
+  v0_3_22: {
+    title: "Kod indeksi her depoda tamamlanıyor, PM mağaza yorumlarını okuyor, en düşük sürüm macOS 13",
+    items: {
+      codeIndex: "Türkçe ve İngilizce dışındaki diğer metinleri içeren kod artık deponun indeksini düşürmüyor. Önceden başarısız olduysa depo ayarlarından yeniden indeksle; başarısız indeks artık nedenini söylüyor.",
+      setupAndScan: "Kurulum taraması ne yaptığını ve ne kadar sürdüğünü gösteriyor; ekip adımı tüm ajanların gelmesini bekliyor.",
+      storeReviews: "PM'in fikir raporları rakipleri karşılaştırıyor ve uygulamanın App Store ile Google Play yorumlarını okuyor.",
+      telemetryConvention: "Ajanlar bileşenlerine OpenTelemetry'yi tek bir standartla ekliyor; uygulama, telemetride neyin eksik olduğunu söylüyor.",
+      macos13: "macOS uygulaması artık macOS 13 veya üstünü gerektiriyor.",
+    },
+  },
   v0_3_21: {
     title: "Yeni bir İngilizce ses, daha sağlam sohbetler ve kendi bilgisayarında ekip çalıştırmaları",
     items: {
