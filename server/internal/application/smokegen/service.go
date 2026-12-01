@@ -334,7 +334,7 @@ func smokeRetryMessage(parseErr error) string {
 }
 
 func (s *Service) propose(ctx context.Context, comp domain.Component, repo domain.Repository, agentRec domain.Agent, brief string, existing []domain.SmokeCheck) ([]domain.SmokeCheck, error) {
-	runCtx := registry.ContextWithWorkspaceDir(ctx, repo.RootPath)
+	runCtx := registry.ContextWithRepositoryID(registry.ContextWithWorkspaceDir(ctx, repo.RootPath), repo.ID)
 	messages := []domain.Message{
 		{Role: domain.RoleSystem, Content: systemPrompt},
 		{Role: domain.RoleUser, Content: userPrompt(comp, repo, brief, existing)},
