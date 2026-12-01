@@ -24,6 +24,10 @@ func testKit() *ToolKit {
 	}
 }
 
+func testExecutors() []port.ToolExecutor {
+	return append(NewExecutors(testKit()), NewStoreReviewExecutors(&fakeStoreReviews{})...)
+}
+
 // TestGenerateToolDocs is WP8b's migration script for this package — see
 // board/gendocs_test.go (WP8a) for the full explanation of what it does and
 // why it is gated behind GENERATE_TOOL_DOCS and never runs in CI.
@@ -33,7 +37,7 @@ func TestGenerateToolDocs(t *testing.T) {
 	}
 
 	dir := repoToolsDir(t)
-	execs := NewExecutors(testKit())
+	execs := testExecutors()
 
 	for _, ex := range execs {
 		writeToolDoc(t, dir, ex.Definition())

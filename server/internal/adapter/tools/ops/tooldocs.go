@@ -13,6 +13,7 @@ func init() {
 		deployTargetToolName,
 		updateDeployTargetToolName,
 		recordLocalDeployToolName,
+		storeReviewsToolName,
 	} {
 		prompt.Define[struct{}]("tool."+name, struct{}{})
 	}

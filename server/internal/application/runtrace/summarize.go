@@ -44,7 +44,8 @@ var (
 		"telemetry_explain_endpoint", "telemetry_list_slos", "telemetry_list_monitors", "telemetry_list_load_tests",
 		"telemetry_propose_monitor", "telemetry_propose_slo", "telemetry_accept_suggestion", "telemetry_run_load_test",
 		"telemetry_stop_load_test",
-		"query_runtime_logs", "get_deploy_logs", "list_deployments", "list_runtime_errors", "get_environment")
+		"query_runtime_logs", "get_deploy_logs", "list_deployments", "list_runtime_errors", "get_environment",
+		"list_store_reviews")
 	browserActions = set("browser_navigate", "browser_click", "browser_fill")
 	deviceActions  = set("mobile_tap", "mobile_swipe", "mobile_rotate", "mobile_type_text", "mobile_launch_app",
 		"mobile_press_button", "mobile_unlock_device")

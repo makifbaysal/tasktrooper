@@ -847,6 +847,14 @@ and returns the changed files' bytes as `Snippet`, so uncommitted edits show up 
 A stale index (migration 116) refuses with `domain.ErrIndexEmbeddingStale` rather than returning
 results a different embedding model produced.
 
+### `list_store_reviews` (Product Manager)
+
+`adapter/tools/ops` over `storeops.Service.Reviews`, with the store credentials of Settings → Integrations. `{repository?, limit?}` (name or
+id; 50 per store, 100 at most). Answers one entry per store with its own `status` (`ok`, `not_connected`, `no_app_linked`, `forbidden`,
+`failed`) and a `coverage` sentence (`guard.store_reviews_coverage`): Play serves only last week's production reviews that have a comment,
+the App Store only written reviews. Author names are never decoded; titles, bodies and the whole answer are capped; the text is strangers'
+and goes out under `guard.store_reviews_notice`. Play needs the service account's "Reply to reviews" permission.
+
 ### `audience_*` / `study_*` (audience research, Product Manager)
 
 Native tools over `application/audience` (`adapter/tools/audience`); the PM's `audience-research` skill holds the flow. Without an
