@@ -2,6 +2,7 @@ package claudecode
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -153,6 +154,9 @@ func (e *RemoteExecutor) Execute(ctx context.Context, req domain.TaskExecution) 
 		return domain.AgentResponse{}, errors.New("no control plane is configured, so there is no computer to run this on")
 	}
 	if req.Files.Limited() {
+		if req.Files == domain.FilesNone {
+			return e.answer(ctx, req)
+		}
 		// The run was prepared for a directory on this server's disk, and the
 		// member's runner is not told its limits.
 		return domain.AgentResponse{}, domain.ErrHostExecutedProvider(req.Provider)
@@ -430,4 +434,61 @@ func (e *RemoteExecutor) chatParams(req domain.ChatExecution, resume string, mcp
 		Tools:          domain.NativeToolsForPolicy(req.Policy),
 		MCP:            mcpParams(mcpCfg, surface),
 	}
+}
+
+const (
+	// answerWorkspace exists because the runner wants a directory; a session
+	// without native tools runs in an empty one of its own instead.
+	answerWorkspace = "session-answers"
+	// answerTool is no tool. A policy that names only mcp__ tools makes the
+	// runner start the session with no built-in tool, no settings and an
+	// environment of only what the CLI needs, and no MCP server is sent.
+	answerTool = "mcp__tasktrooper__none"
+)
+
+// answer is a FilesNone run: one prompt to one answer on the member's
+// computer, reaching nothing of that computer.
+func (e *RemoteExecutor) answer(ctx context.Context, req domain.TaskExecution) (domain.AgentResponse, error) {
+	member := strings.TrimSpace(req.MemberUID)
+	if member == "" {
+		return domain.AgentResponse{}, domain.ErrHostExecutedProvider(req.Provider)
+	}
+	release, err := e.acquire(ctx, member)
+	if err != nil {
+		return domain.AgentResponse{}, err
+	}
+	defer release()
+	raw, err := e.tr.Do(ctx, member, port.RunnerCall{Method: "workspace.ensure", Params: map[string]string{"dir": answerWorkspace}})
+	if err != nil {
+		return domain.AgentResponse{}, err
+	}
+	// The runner chooses where the directory goes (under agents/), so the run
+	// names the path it answered with, not the one asked for.
+	var ensured struct {
+		Rel string `json:"rel"`
+	}
+	if err := json.Unmarshal(raw, &ensured); err != nil {
+		return domain.AgentResponse{}, fmt.Errorf("workspace.ensure returned something this build cannot read: %w", err)
+	}
+	if strings.TrimSpace(ensured.Rel) == "" {
+		return domain.AgentResponse{}, errors.New("workspace.ensure did not say where the directory landed")
+	}
+	systemPrompt, prompt := flattenHistory(req.History)
+	maxTurns := req.MaxTurns
+	if maxTurns <= 0 {
+		maxTurns = e.maxTurns
+	}
+	s, err := e.stream(ctx, member, req.TaskKey, "", claudeRunParams{
+		Workspace: ensured.Rel,
+		Prompt:    joinPrompt(systemPrompt, prompt),
+		Model:     strings.TrimSpace(req.Model),
+		MaxTurns:  maxTurns,
+		TimeoutMS: e.runTimeout.Milliseconds(),
+		Tools:     []string{answerTool},
+		Effort:    strings.TrimSpace(req.Effort),
+	}, port.ChatStream{})
+	if err != nil {
+		return domain.AgentResponse{}, err
+	}
+	return sessionFinisher{runTimeout: e.runTimeout, maxTurns: maxTurns, now: e.now, usage: e.usage}.finish(ctx, req.TaskKey, s)
 }

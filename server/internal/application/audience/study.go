@@ -420,10 +420,9 @@ func (s *Service) StartStudyWith(ctx context.Context, id uuid.UUID, opts StartOp
 		done()
 		return domain.Study{}, err
 	}
-	go func() {
-		defer done()
+	s.launch(runCtx, done, Job{Kind: JobStudy, RefID: st.ID, PersonaIDs: idsOf(personas), HoldReport: opts.ManualReport}, rt, func() {
 		s.runStudy(runCtx, st, a, personas, rt, opts.ManualReport)
-	}()
+	})
 	return st, nil
 }
 
@@ -461,12 +460,11 @@ func (s *Service) GenerateReport(ctx context.Context, id uuid.UUID) (domain.Stud
 		done()
 		return domain.Study{}, err
 	}
-	go func() {
-		defer done()
+	s.launch(runCtx, done, Job{Kind: JobReport, RefID: st.ID}, rt, func() {
 		wctx := context.WithoutCancel(runCtx)
 		defer s.recoverStudy(wctx, st)
 		s.writeReport(runCtx, wctx, st, a, rt)
-	}()
+	})
 	return st, nil
 }
 
@@ -528,8 +526,7 @@ func (s *Service) RetryFailed(ctx context.Context, id uuid.UUID) (domain.Study, 
 		done()
 		return domain.Study{}, err
 	}
-	go func() {
-		defer done()
+	s.launch(runCtx, done, Job{Kind: JobStudy, RefID: st.ID, PersonaIDs: idsOf(again), HoldReport: true}, rt, func() {
 		wctx := context.WithoutCancel(runCtx)
 		defer s.recoverStudy(wctx, st)
 		s.askAll(runCtx, wctx, st, a, again, rt)
@@ -537,7 +534,7 @@ func (s *Service) RetryFailed(ctx context.Context, id uuid.UUID) (domain.Study, 
 			return
 		}
 		s.holdForReport(wctx, st.ID)
-	}()
+	})
 	return st, nil
 }
 
@@ -556,12 +553,16 @@ func (s *Service) CancelStudy(ctx context.Context, id uuid.UUID) error {
 	if err := s.d.Store.SaveStudy(ctx, st); err != nil {
 		return err
 	}
+	if s.d.Jobs != nil && s.d.Jobs.Withdraw(ctx, id) {
+		s.ended(ctx, id)
+		return nil
+	}
 	s.cancelRun(id)
 	return nil
 }
 
 func (s *Service) DeleteStudy(ctx context.Context, id uuid.UUID) error {
-	if s.running(id) {
+	if s.running(ctx, id) {
 		return ErrBusy
 	}
 	return s.d.Store.DeleteStudy(ctx, id)
@@ -623,7 +624,7 @@ func (s *Service) writeReport(ctx, wctx context.Context, st domain.Study, a doma
 	}
 	sortAnswers(answers)
 	if len(okAnswers(answers)) == 0 {
-		s.finishStudy(wctx, st, nil, "No one answered. Check that the agent can run, then plan the study again.")
+		s.finishStudy(wctx, st, nil, noOneAnswered)
 		return
 	}
 	cur, err := s.d.Store.GetStudy(wctx, st.ID)
@@ -652,15 +653,28 @@ func (s *Service) beginScript(ctx context.Context, st domain.Study, a domain.Aud
 	if err != nil {
 		return err
 	}
-	go func() {
-		defer done()
-		s.runScript(runCtx, st, a, rt)
-	}()
+	s.launch(runCtx, done, Job{Kind: JobScript, RefID: st.ID}, rt, func() { s.runScript(runCtx, st, a, rt) })
 	return nil
 }
 
+const noOneAnswered = "No one answered. Check that the agent can run, then plan the study again."
+
 func (s *Service) runScript(ctx context.Context, st domain.Study, a domain.Audience, rt domain.Agent) {
+	script, err := s.writeScript(ctx, st, a, rt)
+	if ctx.Err() != nil {
+		return
+	}
 	wctx := context.WithoutCancel(ctx)
+	cur, gerr := s.d.Store.GetStudy(wctx, st.ID)
+	if gerr != nil {
+		return
+	}
+	if err := s.finishScript(wctx, cur, script, err); err != nil {
+		log.Error().Err(err).Str("study_id", st.ID.String()).Msg("audience: saving the interview script failed")
+	}
+}
+
+func (s *Service) writeScript(ctx context.Context, st domain.Study, a domain.Audience, rt domain.Agent) (*domain.StudyScript, error) {
 	var script *domain.StudyScript
 	system, user := s.scriptPrompt(st, a)
 	err := s.askJSON(ctx, rt, askRequest{
@@ -674,22 +688,25 @@ func (s *Service) runScript(ctx context.Context, st domain.Study, a domain.Audie
 		script = got
 		return nil
 	})
-	if ctx.Err() != nil {
-		return
+	return script, err
+}
+
+// finishScript records the outcome unless something else happened to the
+// study's script since.
+func (s *Service) finishScript(ctx context.Context, cur domain.Study, script *domain.StudyScript, err error) error {
+	if cur.Status != domain.StudyDraft || cur.ScriptState != domain.ScriptGenerating {
+		return nil
 	}
-	cur, gerr := s.d.Store.GetStudy(wctx, st.ID)
-	if gerr != nil || cur.Status != domain.StudyDraft || cur.ScriptState != domain.ScriptGenerating {
-		return
+	if err == nil {
+		script, err = normalizeScript(script)
 	}
 	if err != nil {
-		log.Warn().Err(err).Str("study_id", st.ID.String()).Msg("audience: writing the interview script failed")
+		log.Warn().Err(err).Str("study_id", cur.ID.String()).Msg("audience: writing the interview script failed")
 		cur.ScriptState, cur.Error = domain.ScriptFailed, clip(err.Error(), 300)
 	} else {
 		setScript(&cur, script)
 	}
-	if serr := s.d.Store.SaveStudy(wctx, cur); serr != nil {
-		log.Error().Err(serr).Str("study_id", st.ID.String()).Msg("audience: saving the interview script failed")
-	}
+	return s.d.Store.SaveStudy(ctx, cur)
 }
 
 func snapshotOf(p domain.Persona) domain.PersonaSnapshot {

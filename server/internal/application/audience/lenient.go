@@ -1,6 +1,7 @@
 package audience
 
 import (
+	"encoding/json"
 	"math"
 	"strconv"
 	"strings"
@@ -106,4 +107,9 @@ func objectsOf(m map[string]any, keys ...string) []map[string]any {
 		}
 	}
 	return nil
+}
+
+func jsonText(v any) (string, error) {
+	raw, err := json.Marshal(v)
+	return string(raw), err
 }

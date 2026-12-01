@@ -139,7 +139,7 @@ func (s *runnerServer) forwardBoard(w http.ResponseWriter, r *http.Request, path
 		if resp.StatusCode != http.StatusNotFound {
 			return false
 		}
-		writeError(w, failure(codeUnsupportedMethod, "this machine's local executor has no board runs"))
+		writeError(w, failure(codeUnsupportedMethod, "this machine's local executor does not serve %s", strings.TrimPrefix(path, "/exec/")))
 		return true
 	})
 }

@@ -38,6 +38,11 @@ func (s *runnerServer) preflightReport() (json.RawMessage, *rpcError) {
 	if s.state.executorSupervisor().runsBoards() {
 		fields["board_runs"] = true
 	}
+	// Whether the cloud may hand this computer audience research
+	// (executor_audience.go).
+	if s.state.executorSupervisor().runsAudience() {
+		fields["audience_jobs"] = true
+	}
 	// Whether the cloud may hand this computer a reflection (reflect.go).
 	fields["reflection"], fields["reflection_accepted"] = true, s.state.reflection.isAccepted()
 	return withRunnerFields(report, fields), nil

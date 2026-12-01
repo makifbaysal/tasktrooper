@@ -98,7 +98,7 @@ func (s *Service) Build(ctx context.Context, id uuid.UUID) (domain.Audience, err
 	if err != nil {
 		return domain.Audience{}, err
 	}
-	if a.Status == domain.AudienceBuilding || s.running(id) {
+	if a.Status == domain.AudienceBuilding || s.running(ctx, id) {
 		return domain.Audience{}, ErrBusy
 	}
 	if _, err := NormalizeBrief(a.Brief); err != nil {
@@ -122,10 +122,7 @@ func (s *Service) Build(ctx context.Context, id uuid.UUID) (domain.Audience, err
 		done()
 		return domain.Audience{}, err
 	}
-	go func() {
-		defer done()
-		s.runBuild(runCtx, a, rt)
-	}()
+	s.launch(runCtx, done, Job{Kind: JobBuild, RefID: id}, rt, func() { s.runBuild(runCtx, a, rt) })
 	return a, nil
 }
 
@@ -145,8 +142,18 @@ func (s *Service) studiesRunning(ctx context.Context, audienceID uuid.UUID) []do
 
 // CancelBuild stops a build in progress; the audience keeps the people it had.
 func (s *Service) CancelBuild(ctx context.Context, id uuid.UUID) error {
-	if _, err := s.d.Store.GetAudience(ctx, id); err != nil {
+	a, err := s.d.Store.GetAudience(ctx, id)
+	if err != nil {
 		return err
+	}
+	if s.d.Jobs != nil && s.d.Jobs.Withdraw(ctx, id) {
+		if a.Status == domain.AudienceBuilding {
+			cancelled, cancel := context.WithCancel(ctx)
+			cancel()
+			s.finishBuild(cancelled, a, nil, context.Canceled)
+		}
+		s.ended(ctx, id)
+		return nil
 	}
 	s.cancelRun(id)
 	return nil

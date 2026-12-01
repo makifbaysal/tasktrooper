@@ -29,6 +29,7 @@ import (
 	"github.com/makifbaysal/tasktrooper/server/internal/application/localindex"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/prompt"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
+	"github.com/makifbaysal/tasktrooper/server/internal/platform/executor/audiencejobs"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/executor/boardruns"
 	"github.com/makifbaysal/tasktrooper/server/internal/platform/proctree"
 	"github.com/makifbaysal/tasktrooper/server/internal/port"
@@ -75,6 +76,7 @@ type Server struct {
 	runners    *ghrunner.Host
 	loopback   *runner.Loopback
 	board      *boardruns.Service
+	people     *audiencejobs.Service
 	done       chan struct{}
 }
 
@@ -115,6 +117,7 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 	secrets := append(append(providerSecrets(cfg.Providers), memberSecrets(cfg.MCPServers)...), cfg.Token)
 	var loopback *runner.Loopback
 	var board *boardruns.Service
+	var people *audiencejobs.Service
 	if cfg.DataDir != "" && cfg.CloudURL != "" {
 		loopback = runner.NewLoopback()
 		client := runner.NewLocal(loopback)
@@ -127,6 +130,12 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 			return nil, fmt.Errorf("board runs: %w", err)
 		}
 		remote = board.Connector(remote)
+		people, err = audiencejobs.New(audiencejobs.Config{
+			DataDir: cfg.DataDir, CloudURL: cfg.CloudURL, Runner: runner.NewLocal(loopback), Settings: *appCfg, LLM: llmClient,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("audience jobs: %w", err)
+		}
 	}
 	maxToolOutput := appCfg.Tools.MaxToolOutputChars
 	if maxToolOutput <= 0 {
@@ -182,12 +191,14 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 	}
 	var localCalls executorapi.LocalCalls
 	var boardRuns executorapi.BoardRuns
+	var audienceJobs executorapi.AudienceJobs
 	if board != nil {
-		localCalls, boardRuns = loopback, board
+		localCalls, boardRuns, audienceJobs = loopback, board, people
 	}
 	handler := executorapi.NewHandler(svc, executorapi.Options{
 		Local:        localCalls,
 		Board:        boardRuns,
+		Audience:     audienceJobs,
 		GitHubRunner: runnerHost,
 		Token:        cfg.Token,
 		Version:      version(),
@@ -225,6 +236,7 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 		runners:    runners,
 		loopback:   loopback,
 		board:      board,
+		people:     people,
 		done:       make(chan struct{}),
 	}
 	go func() {
@@ -235,6 +247,7 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 	}()
 	if board != nil {
 		board.Start()
+		people.Start()
 	}
 	log.Info().Str("addr", addr).Int("providers", len(cfg.Providers)).Int("mcp_servers", len(cfg.MCPServers)).Str("workspace_root", cfg.WorkspaceRoot).
 		Bool("embeddings", cfg.EmbeddingsBaseURL != "").Msg("executor listening")
@@ -250,6 +263,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		// Its runs go on at the next start; their CLIs are stopped while the
 		// runner still answers.
 		s.board.Shutdown(ctx)
+		s.people.Shutdown(ctx)
 		s.loopback.Close()
 	}
 	s.svc.Shutdown()

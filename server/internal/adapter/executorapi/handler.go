@@ -68,6 +68,9 @@ type Options struct {
 	// data directory; board.* is then unsupported.
 	Local LocalCalls
 	Board BoardRuns
+	// Audience carries audience research out on this computer. Nil without a
+	// data directory; audience.* is then unsupported.
+	Audience AudienceJobs
 }
 
 type route struct {
@@ -84,6 +87,7 @@ type Handler struct {
 	runners GitHubRunnerHost
 	local   LocalCalls
 	board   BoardRuns
+	people  AudienceJobs
 
 	mu      sync.Mutex
 	streams map[string]string
@@ -98,6 +102,7 @@ func NewHandler(svc *executor.Service, opts Options) *Handler {
 		runners: opts.GitHubRunner,
 		local:   opts.Local,
 		board:   opts.Board,
+		people:  opts.Audience,
 		streams: make(map[string]string),
 	}
 	h.routes = map[string]route{
@@ -130,6 +135,11 @@ func NewHandler(svc *executor.Service, opts Options) *Handler {
 		h.routes[PathLocalNext] = route{http.MethodPost, h.localNext}
 		h.routes[PathBoardOffer] = route{http.MethodPost, h.boardOffer}
 		h.routes[PathBoardStop] = route{http.MethodPost, h.boardStop}
+	}
+	if h.local != nil && h.people != nil {
+		h.routes[PathAudienceOffer] = route{http.MethodPost, h.audienceOffer}
+		h.routes[PathAudienceStop] = route{http.MethodPost, h.audienceStop}
+		h.routes[PathAudiencePage] = route{http.MethodPost, h.audiencePage}
 	}
 	return h
 }
@@ -172,13 +182,15 @@ type healthResponse struct {
 	LocalTools []string `json:"local_tools,omitempty"`
 	// BoardRuns: board.offer is served here.
 	BoardRuns bool `json:"board_runs,omitempty"`
+	// AudienceJobs: audience.* is served here.
+	AudienceJobs bool `json:"audience_jobs,omitempty"`
 }
 
 func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 	h.writeJSON(w, http.StatusOK, healthResponse{
 		OK: true, Version: h.version, Protocol: executor.ProtocolVersion, ActiveRuns: h.svc.ActiveRuns(),
 		LocalTools: h.svc.LocalToolNames(),
-		BoardRuns:  h.board != nil,
+		BoardRuns:  h.board != nil, AudienceJobs: h.people != nil,
 	})
 }
 

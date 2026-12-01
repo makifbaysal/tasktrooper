@@ -157,6 +157,9 @@ func newLocalExec(t *testing.T) *localExec {
 	}
 	mux.HandleFunc("POST /exec/board.offer", board)
 	mux.HandleFunc("POST /exec/board.stop", board)
+	mux.HandleFunc("POST /exec/audience.offer", board)
+	mux.HandleFunc("POST /exec/audience.stop", board)
+	mux.HandleFunc("POST /exec/audience.page", board)
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	t.Cleanup(f.srv.CloseClientConnections)
