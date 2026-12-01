@@ -4519,13 +4519,14 @@ export interface ErrorSuggestRequest {
 }
 
 /** The error-definition and AI-job routes' coded refusals: 409 when no
- * enabled agent holds the release role for the component's area, 503 when
+ * enabled agent holds the release (to instrument, developer) role for the component's area, 503 when
  * the server has no chat sessions or no board. */
-export type AIJobRefusal = "no_release_engineer" | "unavailable";
+export type AIJobRefusal = "no_release_engineer" | "no_developer" | "unavailable";
 
 export function aiJobRefusal(e: unknown): AIJobRefusal | null {
   if (!(e instanceof ApiError)) return null;
   if (e.status === 409 && e.type === "no_release_engineer") return "no_release_engineer";
+  if (e.status === 409 && e.type === "no_developer") return "no_developer";
   if (e.status === 503 && e.type === "unavailable") return "unavailable";
   return null;
 }
@@ -4601,6 +4602,26 @@ export interface ObservabilityReadiness {
   signals: Array<{ signal: string; status: ComponentSignalStatus; golden: boolean }> | null;
   instrumentation: Partial<Record<ObservabilityInstrumentation, boolean>>;
   suggestions: Array<{ goal: ObservabilityGoal; code: ReadinessCode | string }> | null;
+}
+
+export type ConventionStatus = "conformant" | "nonconformant" | "unknown" | "no_data" | "not_applicable";
+
+/** What the connected data sources returned for a component, judged against
+ * the OpenTelemetry convention (docs/otel-conventions.md). */
+export interface ComponentConformance {
+  version: number;
+  /** The version the data declares; null when it declares none. */
+  version_found: number | null;
+  status: ConventionStatus;
+  conformant: boolean;
+  outdated: boolean;
+  /** Required names only, in each. */
+  missing: string[];
+  invalid: string[];
+  unknown: string[];
+  bound_signals: string[];
+  /** Unbound signals conformant data can feed. */
+  bindable: string[];
 }
 
 export interface EnableObservabilityRequest {
@@ -8589,6 +8610,20 @@ export const api = {
 
   getComponentObservability: (componentId: string, env: DeployEnvironment) =>
     request<ObservabilityReadiness>(`/v1/components/${encodeURIComponent(componentId)}/observability${envQuery(env)}`),
+
+  getComponentConformance: (componentId: string, env: DeployEnvironment) =>
+    request<ComponentConformance>(
+      `/v1/components/${encodeURIComponent(componentId)}/observability/conformance${envQuery(env)}`,
+      {},
+      DATA_SOURCE_UPSTREAM_TIMEOUT_MS,
+    ),
+
+  bindConformantComponent: (componentId: string, env: DeployEnvironment) =>
+    request<ComponentConformance>(
+      `/v1/components/${encodeURIComponent(componentId)}/observability/conformance${envQuery(env)}`,
+      { method: "POST" },
+      DATA_SOURCE_UPSTREAM_TIMEOUT_MS,
+    ),
 
   enableComponentObservability: (componentId: string, body: EnableObservabilityRequest) =>
     request<EnableObservabilityResult>(`/v1/components/${encodeURIComponent(componentId)}/observability/enable`, {

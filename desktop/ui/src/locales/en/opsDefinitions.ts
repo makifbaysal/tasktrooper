@@ -314,6 +314,10 @@ export const aiJob = {
       title: "No release engineer is on for this component",
       body: "These suggestions come from the release engineer agent. Turn it on with Edit team (the pencil beside Team in the sidebar), then try again.",
     },
+    no_developer: {
+      title: "No developer is on for this component",
+      body: "The instrumentation is done by the component's developer agent. Turn it on with Edit team (the pencil beside Team in the sidebar), then try again.",
+    },
     unavailable: {
       title: "AI suggestions aren't available on this server",
       body: "The release engineer needs chat sessions and a board, and this server has none.",
@@ -329,17 +333,17 @@ export const observability = {
   enable: "Enable observability",
   enableLabel: "Enable observability for {name}",
   dialogTitle: "Enable observability for {name}",
-  dialogDescription: "The release engineer plans the instrumentation for {env} and hands the code changes to the developer as a board task. Nothing changes until that work is done.",
+  dialogDescription: "Opens a task for the component's developer to instrument it for {env} with OpenTelemetry. Nothing changes until you approve its pull request.",
   submit: "Create the task",
   submitting: "Creating…",
   submitFailed: "Couldn't create the task",
   fixFields: "Fix the fields marked below.",
   close: "Close",
-  taskNote: "Opens a task for the release engineer, who then opens the developer's task and checks the telemetry once it lands.",
+  taskNote: "Once its release is verified, the data that arrives is checked; missing attributes send the task back to the developer.",
   otlpUrl: "OTLP endpoint URL",
   created: {
     title: "Task {key} created",
-    body: "The release engineer will plan the work and open the developer's task. Its bindings and alert rules come once the telemetry arrives.",
+    body: "The developer will open a pull request with the instrumentation. The golden signals are bound once the data that arrives conforms.",
     open: "Open {key}",
   },
   readiness: {
@@ -401,6 +405,19 @@ export const observability = {
   },
   card: {
     title: "Observability gaps",
+    titleNoGaps: "Observability",
+  },
+  conformance: {
+    title: "OpenTelemetry convention",
+    version: "Convention v{version}",
+    outdated: "v{found}, outdated",
+    noVersion: "No convention version",
+    conformant: "Arriving data conforms.",
+    missing: "Attribute {name} missing",
+    invalid: "Attribute {name} has a wrong value",
+    unknown: "Couldn't check: {names}",
+    unknownAll: "Couldn't check the arriving data.",
+    upgrade: "Arriving data uses v{found}; v{version} is current.",
   },
 };
 

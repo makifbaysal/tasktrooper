@@ -313,6 +313,10 @@ export const aiJob: AIJobDict = {
       title: "Aucun release engineer n'est actif pour ce composant",
       body: "Ces suggestions viennent de l'agent release engineer. Activez-le via Modifier l'équipe (le crayon à côté d'Équipe dans la barre latérale), puis réessayez.",
     },
+    no_developer: {
+      title: "Aucun développeur n'est actif pour ce composant",
+      body: "L'instrumentation est faite par l'agent développeur du composant. Activez-le avec Modifier l'équipe (le crayon à côté d'Équipe dans la barre latérale), puis réessayez.",
+    },
     unavailable: {
       title: "Les suggestions de l'IA ne sont pas disponibles sur ce serveur",
       body: "Le release engineer a besoin de sessions de conversation et d'un tableau, et ce serveur n'en a pas.",
@@ -328,17 +332,17 @@ export const observability: ObservabilityDict = {
   enable: "Activer l'observabilité",
   enableLabel: "Activer l'observabilité pour {name}",
   dialogTitle: "Activer l'observabilité pour {name}",
-  dialogDescription: "Le release engineer planifie l'instrumentation pour {env} et confie les modifications de code au développeur sous forme de tâche du tableau. Rien ne change avant que ce travail soit fait.",
+  dialogDescription: "Ouvre une tâche pour que le développeur du composant l'instrumente pour {env} avec OpenTelemetry. Rien ne change avant que vous approuviez sa pull request.",
   submit: "Créer la tâche",
   submitting: "Création…",
   submitFailed: "Impossible de créer la tâche",
   fixFields: "Corrigez les champs signalés ci-dessous.",
   close: "Fermer",
-  taskNote: "Ouvre une tâche pour le release engineer, qui ouvre ensuite celle du développeur et vérifie la télémétrie à son arrivée.",
+  taskNote: "Une fois sa version vérifiée, les données reçues sont contrôlées ; s'il manque des attributs, la tâche revient au développeur.",
   otlpUrl: "URL du point de terminaison OTLP",
   created: {
     title: "Tâche {key} créée",
-    body: "Le release engineer va planifier le travail et ouvrir la tâche du développeur. Ses liaisons et règles d'alerte viendront à l'arrivée de la télémétrie.",
+    body: "Le développeur ouvrira une pull request avec l'instrumentation. Les signaux clés sont liés dès que les données reçues respectent la convention.",
     open: "Ouvrir {key}",
   },
   readiness: {
@@ -400,5 +404,18 @@ export const observability: ObservabilityDict = {
   },
   card: {
     title: "Lacunes d'observabilité",
+    titleNoGaps: "Observabilité",
+  },
+  conformance: {
+    title: "Convention OpenTelemetry",
+    version: "Convention v{version}",
+    outdated: "v{found}, obsolète",
+    noVersion: "Aucune version de la convention",
+    conformant: "Les données reçues la respectent.",
+    missing: "Attribut {name} manquant",
+    invalid: "L'attribut {name} a une valeur incorrecte",
+    unknown: "Impossible à vérifier : {names}",
+    unknownAll: "Impossible de vérifier les données reçues.",
+    upgrade: "Les données reçues utilisent la v{found} ; la version actuelle est la v{version}.",
   },
 };

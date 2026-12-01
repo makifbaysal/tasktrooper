@@ -313,6 +313,10 @@ export const aiJob: AIJobDict = {
       title: "Für diese Komponente ist kein Release Engineer aktiv",
       body: "Diese Vorschläge kommen vom Release-Engineer-Agenten. Schalten Sie ihn über „Team bearbeiten“ ein (der Stift neben „Team“ in der Seitenleiste) und versuchen Sie es erneut.",
     },
+    no_developer: {
+      title: "Für diese Komponente ist kein Entwickler aktiv",
+      body: "Die Instrumentierung übernimmt der Entwickler-Agent der Komponente. Schalten Sie ihn über „Team bearbeiten“ (der Stift neben Team in der Seitenleiste) ein und versuchen Sie es erneut.",
+    },
     unavailable: {
       title: "KI-Vorschläge sind auf diesem Server nicht verfügbar",
       body: "Der Release Engineer braucht Chat-Sitzungen und ein Board, und dieser Server hat keines davon.",
@@ -328,17 +332,17 @@ export const observability: ObservabilityDict = {
   enable: "Observability aktivieren",
   enableLabel: "Observability für {name} aktivieren",
   dialogTitle: "Observability für {name} aktivieren",
-  dialogDescription: "Der Release Engineer plant die Instrumentierung für {env} und übergibt die Codeänderungen als Board-Aufgabe an die Entwicklung. Bis diese Arbeit erledigt ist, ändert sich nichts.",
+  dialogDescription: "Öffnet eine Aufgabe für die Entwicklung der Komponente, sie in {env} mit OpenTelemetry zu instrumentieren. Es ändert sich nichts, bis Sie den Pull Request genehmigen.",
   submit: "Aufgabe erstellen",
   submitting: "Wird erstellt…",
   submitFailed: "Die Aufgabe konnte nicht erstellt werden",
   fixFields: "Korrigieren Sie die unten markierten Felder.",
   close: "Schließen",
-  taskNote: "Öffnet eine Aufgabe für den Release Engineer, der dann die Aufgabe der Entwicklung öffnet und die Telemetrie prüft, sobald sie ankommt.",
+  taskNote: "Sobald das Release geprüft ist, werden die ankommenden Daten geprüft; fehlen Attribute, geht die Aufgabe an die Entwicklung zurück.",
   otlpUrl: "URL des OTLP-Endpunkts",
   created: {
     title: "Aufgabe {key} erstellt",
-    body: "Der Release Engineer plant die Arbeit und öffnet die Aufgabe der Entwicklung. Bindungen und Alarmregeln folgen, sobald die Telemetrie ankommt.",
+    body: "Die Entwicklung öffnet einen Pull Request mit der Instrumentierung. Die Golden Signals werden gebunden, sobald die ankommenden Daten der Konvention entsprechen.",
     open: "{key} öffnen",
   },
   readiness: {
@@ -400,5 +404,18 @@ export const observability: ObservabilityDict = {
   },
   card: {
     title: "Observability-Lücken",
+    titleNoGaps: "Observability",
+  },
+  conformance: {
+    title: "OpenTelemetry-Konvention",
+    version: "Konvention v{version}",
+    outdated: "v{found}, veraltet",
+    noVersion: "Keine Konventionsversion",
+    conformant: "Die ankommenden Daten entsprechen ihr.",
+    missing: "Attribut {name} fehlt",
+    invalid: "Attribut {name} hat einen falschen Wert",
+    unknown: "Nicht prüfbar: {names}",
+    unknownAll: "Die ankommenden Daten konnten nicht geprüft werden.",
+    upgrade: "Die ankommenden Daten nutzen v{found}; aktuell ist v{version}.",
   },
 };

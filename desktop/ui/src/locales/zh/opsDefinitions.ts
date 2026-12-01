@@ -313,6 +313,10 @@ export const aiJob: AIJobDict = {
       title: "此组件没有已启用的发布工程师",
       body: "这些建议来自发布工程师智能体。请通过“编辑团队”（侧边栏中“团队”旁的铅笔图标）启用它，然后重试。",
     },
+    no_developer: {
+      title: "该组件没有启用的开发者",
+      body: "埋点由该组件的开发者智能体完成。请通过“编辑团队”（侧边栏“团队”旁的铅笔）启用它，然后重试。",
+    },
     unavailable: {
       title: "此服务器上无法使用 AI 建议",
       body: "发布工程师需要对话会话和看板，而此服务器两者都没有。",
@@ -328,17 +332,17 @@ export const observability: ObservabilityDict = {
   enable: "启用可观测性",
   enableLabel: "为 {name} 启用可观测性",
   dialogTitle: "为 {name} 启用可观测性",
-  dialogDescription: "发布工程师会为 {env} 规划埋点，并将代码改动作为看板任务交给开发者。在这项工作完成之前不会有任何变化。",
+  dialogDescription: "为该组件的开发者打开一个任务，用 OpenTelemetry 为 {env} 埋点。在你批准其拉取请求之前不会有任何变化。",
   submit: "创建任务",
   submitting: "正在创建…",
   submitFailed: "无法创建任务",
   fixFields: "请修正下方标出的字段。",
   close: "关闭",
-  taskNote: "为发布工程师打开一个任务；随后由它打开开发者的任务，并在遥测数据到达后进行检查。",
+  taskNote: "发布经过验证后会检查到达的数据；如果缺少属性，任务会退回给开发者。",
   otlpUrl: "OTLP 端点 URL",
   created: {
     title: "已创建任务 {key}",
-    body: "发布工程师会规划这项工作并打开开发者的任务。遥测数据到达后，它会提出绑定和告警规则。",
+    body: "开发者会打开一个包含埋点的拉取请求。到达的数据符合约定后，黄金信号会被绑定。",
     open: "打开 {key}",
   },
   readiness: {
@@ -400,5 +404,18 @@ export const observability: ObservabilityDict = {
   },
   card: {
     title: "可观测性缺口",
+    titleNoGaps: "可观测性",
+  },
+  conformance: {
+    title: "OpenTelemetry 约定",
+    version: "约定 v{version}",
+    outdated: "v{found}，已过时",
+    noVersion: "没有约定版本",
+    conformant: "到达的数据符合约定。",
+    missing: "缺少属性 {name}",
+    invalid: "属性 {name} 的值不正确",
+    unknown: "无法检查：{names}",
+    unknownAll: "无法检查到达的数据。",
+    upgrade: "到达的数据使用 v{found}；当前版本为 v{version}。",
   },
 };

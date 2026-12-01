@@ -196,7 +196,7 @@ role; its repository (which opens the repository); the environment picked,
 with the provider and the resource or address it runs on, or **Not
 connected in …** with **Connect**; and the last deploy there. The
 environment is always the one in the top bar, connected or not. A service,
-web app, worker, mobile or desktop app also has **Enable observability** at
+web app, worker, data component, game, mobile or desktop app also has **Enable observability** at
 the right of the header (see [Enable observability](#enable-observability)).
 
 The sections depend on the role:
@@ -736,8 +736,9 @@ beside Team in the sidebar) and ask again.
 
 ## Enable observability
 
-**Enable observability**, in an entity's header, asks the release engineer
-to instrument the component in the environment picked. The dialog shows
+**Enable observability**, in an entity's header, asks the component's own
+developer agent to instrument it in the environment picked, or to upgrade it
+to the current [OpenTelemetry convention](otel-conventions.md). The dialog shows
 what it reports now: how many of its golden signals and of all its signals
 are bound, the cloud its metrics are read from, the observability libraries
 found in its code (OpenTelemetry, Sentry, Datadog, Prometheus, PostHog,
@@ -750,13 +751,18 @@ reporting, queue metrics; what is missing is ticked) and where the
 telemetry goes: **The cloud it runs on** (Google Cloud's or AWS's own
 monitoring), **A self-hosted stack** (Grafana with Prometheus, Loki and
 Tempo) or **An OTLP endpoint** with its URL. **Create the task** opens a task
-for the release engineer and links to it. The release engineer plans the
-work and opens the developer's task; once the telemetry arrives it checks
-it and proposes the bindings and alert rules. It never edits code itself.
-Asking again while that task is still open answers the same task.
+for the developer and links to it. The work arrives as a pull request you
+approve; it is never merged on its own. Once its release is verified, the data
+that arrives is checked against the convention: missing attributes send the
+task back to the developer, and when nothing connected can answer it waits in
+Done for you. Asking again while that task is still open answers the same
+task.
 
-While a component has a gap, its Summary shows a short **Observability
-gaps** card with the first of them and the same button.
+While a component has a gap, or sends data under its name, its Summary shows
+an **Observability** card: the first gaps, which version of the convention the
+data follows (**Convention v1**, or **v1, outdated**), and each attribute the
+data lacks by name. Data that conforms has its golden signals, logs and traces
+bound on their own; data that does not is bound to nothing.
 
 ## Logs explorer
 

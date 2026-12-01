@@ -29,6 +29,9 @@ export interface OpsProjectRef {
 
 export const OPS_RUNTIME_ROLES: ComponentRole[] = ["backend", "worker", "frontend", "mobile", "desktop"];
 
+// Those the OpenTelemetry convention covers.
+export const OPS_INSTRUMENTED_ROLES: ComponentRole[] = [...OPS_RUNTIME_ROLES, "data", "game"];
+
 export const OPS_ENTITIES_POLL_MS = 30_000;
 
 export const CACHE_OPS_OVERVIEW = "operations.entities.overview";

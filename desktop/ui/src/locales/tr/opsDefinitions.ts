@@ -313,6 +313,10 @@ export const aiJob: AIJobDict = {
       title: "Bu bileşen için açık bir sürüm mühendisi yok",
       body: "Bu öneriler sürüm mühendisi ajanından gelir. Kenar çubuğunda Ekip'in yanındaki kalemle (Ekibi düzenle) onu açın ve yeniden deneyin.",
     },
+    no_developer: {
+      title: "Bu bileşen için açık bir geliştirici yok",
+      body: "Enstrümantasyonu bileşenin geliştirici ajanı yapar. Kenar çubuğunda Ekip'in yanındaki kalemle (Ekibi düzenle) onu açın ve yeniden deneyin.",
+    },
     unavailable: {
       title: "YZ önerileri bu sunucuda kullanılamıyor",
       body: "Sürüm mühendisinin sohbet oturumlarına ve bir panoya ihtiyacı var; bu sunucuda ikisi de yok.",
@@ -328,17 +332,17 @@ export const observability: ObservabilityDict = {
   enable: "Gözlemlenebilirliği etkinleştir",
   enableLabel: "{name} için gözlemlenebilirliği etkinleştir",
   dialogTitle: "{name} için gözlemlenebilirliği etkinleştir",
-  dialogDescription: "Sürüm mühendisi {env} için enstrümantasyonu planlar ve kod değişikliklerini geliştiriciye bir pano görevi olarak verir. O iş bitene kadar hiçbir şey değişmez.",
+  dialogDescription: "Bileşenin geliştiricisi için {env} ortamını OpenTelemetry ile enstrümante edecek bir görev açar. Siz çekme isteğini onaylayana kadar hiçbir şey değişmez.",
   submit: "Görevi oluştur",
   submitting: "Oluşturuluyor…",
   submitFailed: "Görev oluşturulamadı",
   fixFields: "Aşağıda işaretli alanları düzeltin.",
   close: "Kapat",
-  taskNote: "Sürüm mühendisi için bir görev açar; o da geliştiricinin görevini açar ve telemetri geldiğinde denetler.",
+  taskNote: "Sürümü doğrulandıktan sonra gelen veri denetlenir; eksik öznitelik varsa görev geliştiriciye geri döner.",
   otlpUrl: "OTLP uç nokta adresi",
   created: {
     title: "{key} görevi oluşturuldu",
-    body: "Sürüm mühendisi işi planlayıp geliştiricinin görevini açacak. Bağlantıları ve uyarı kuralları telemetri geldiğinde gelir.",
+    body: "Geliştirici, enstrümantasyonu içeren bir çekme isteği açacak. Gelen veri kurala uyduğunda altın sinyaller bağlanır.",
     open: "{key} görevini aç",
   },
   readiness: {
@@ -400,5 +404,18 @@ export const observability: ObservabilityDict = {
   },
   card: {
     title: "Gözlemlenebilirlik eksikleri",
+    titleNoGaps: "Gözlemlenebilirlik",
+  },
+  conformance: {
+    title: "OpenTelemetry kuralı",
+    version: "Kural v{version}",
+    outdated: "v{found}, eski",
+    noVersion: "Kural sürümü yok",
+    conformant: "Gelen veri kurala uyuyor.",
+    missing: "{name} özniteliği eksik",
+    invalid: "{name} özniteliğinin değeri yanlış",
+    unknown: "Denetlenemedi: {names}",
+    unknownAll: "Gelen veri denetlenemedi.",
+    upgrade: "Gelen veri v{found} kullanıyor; güncel sürüm v{version}.",
   },
 };
