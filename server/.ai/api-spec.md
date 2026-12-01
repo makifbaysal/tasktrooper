@@ -2074,15 +2074,20 @@ jobs another process created (`owner`) are failed with `error: "interrupted by a
   otlp_endpoint?}` → 201 `{task_id, task_key}`. `otlp_endpoint` (http/https, ≤ 2048) is required
   with `otlp_endpoint` and refused otherwise (`invalid_option`); an unknown goal is
   `invalid_option`, none `required`. Opens a `technical` task in `todo` on the component, assigned
-  to the release engineer for the component's area, titled `Enable observability: <component>
-  (<env>)` — while that task is still open (short of `done`/`released`), asking again answers it
-  instead of opening another — whose description is `observability/enable_brief.md` rendered with the component, its
-  stack, the environment's provider, bound and unbound golden signals, detected instrumentation,
-  goals and target. The brief has the release engineer define the work and open the developer's
-  task with `create_board_task` (`assignee_role: developer`), park its own card on it with
-  `update_board_task` `blocked_by`, and, woken again when it lands, verify the telemetry and
-  propose bindings and disabled rules; it never edits code.
-
+  to the developer for the component's area (`409 no_developer` without one), titled `Enable
+  observability: <component> (<env>)` — while that task is still open (short of
+  `done`/`released`), asking again answers it instead of opening another. Its description is
+  `observability/enable_brief.md`, rendered with the component, its stack, the provider, bound and
+  unbound golden signals, detected instrumentation, goals, target and what the conformance check
+  finds now (so the same call is the upgrade to a newer convention), and its criteria
+  `observability/enable_criteria.md`. The task is marked in `observability_instrumentation_tasks`
+  (migration 212: `task_id` PK → `board_tasks` cascade, `component_id` → `project_components`
+  cascade, `environment`): `repository.Service.UpdateTask` refuses a move of it to `released`
+  (`domain.InstrumentationGateError`, `guard.observability_instrumentation_gate`) unless what
+  arrived since the deploy conforms to the current version. `release.Finish` still finishes the
+  release; a task whose data is nonconformant or outdated gets its merge state reset and goes to
+  `need_revision` with a comment naming what is missing, and one whose data is unknown or absent
+  stays in `done` with a comment. A person's move, or a person finishing the release, is not held.
 - `GET /v1/components/:id/observability/conformance?env=` → what the connected data sources
   returned in the last hour judged against the OpenTelemetry convention
   (`catalog/observability/conventions/v<N>.yaml`, `docs/otel-conventions.md`): `{component_id,

@@ -16,20 +16,23 @@ import (
 
 type ServiceSuite struct {
 	suite.Suite
-	ctx       context.Context
-	jobs      *memJobs
-	sessions  *fakeSessions
-	roles     *fakeRoles
-	agents    *fakeAgents
-	signals   *fakeSignals
-	envs      *fakeEnvironments
-	links     *fakeLinks
-	tasks     *fakeTasks
-	svc       *Service
-	repo      domain.Repository
-	api       domain.Component
-	web       domain.Component
-	releaseID uuid.UUID
+	ctx         context.Context
+	jobs        *memJobs
+	sessions    *fakeSessions
+	roles       *fakeRoles
+	agents      *fakeAgents
+	signals     *fakeSignals
+	envs        *fakeEnvironments
+	links       *fakeLinks
+	tasks       *fakeTasks
+	svc         *Service
+	repo        domain.Repository
+	api         domain.Component
+	web         domain.Component
+	releaseID   uuid.UUID
+	developerID uuid.UUID
+	conformance *fakeConformance
+	marked      *fakeInstrumentationTasks
 }
 
 func TestServiceSuite(t *testing.T) { suite.Run(t, new(ServiceSuite)) }
@@ -38,8 +41,10 @@ func (s *ServiceSuite) SetupTest() {
 	s.ctx = context.Background()
 	s.jobs = newMemJobs()
 	s.sessions = &fakeSessions{}
-	s.releaseID = uuid.New()
-	s.roles = &fakeRoles{releaseRole: uuid.New(), byArea: map[string]uuid.UUID{domain.RepoKindBackend: s.releaseID}}
+	s.releaseID, s.developerID = uuid.New(), uuid.New()
+	s.conformance, s.marked = &fakeConformance{}, &fakeInstrumentationTasks{}
+	s.roles = &fakeRoles{releaseRole: uuid.New(), byArea: map[string]uuid.UUID{domain.RepoKindBackend: s.releaseID},
+		developerRole: uuid.New(), developers: map[string]uuid.UUID{domain.RepoKindBackend: s.developerID}}
 	s.agents = &fakeAgents{disabled: map[uuid.UUID]bool{}}
 	s.signals = &fakeSignals{}
 	s.envs = &fakeEnvironments{}
@@ -60,16 +65,18 @@ func (s *ServiceSuite) SetupTest() {
 
 func (s *ServiceSuite) newService(opts ...Option) *Service {
 	svc, err := NewService(Deps{
-		Jobs:         s.jobs,
-		Sessions:     s.sessions,
-		Roles:        s.roles,
-		Agents:       s.agents,
-		Components:   &fakeComponents{comps: []domain.Component{s.api, s.web}},
-		Repositories: &fakeRepos{repos: []domain.Repository{s.repo}},
-		Signals:      s.signals,
-		Environments: s.envs,
-		Links:        s.links,
-		Tasks:        s.tasks,
+		Jobs:                 s.jobs,
+		Sessions:             s.sessions,
+		Roles:                s.roles,
+		Agents:               s.agents,
+		Components:           &fakeComponents{comps: []domain.Component{s.api, s.web}},
+		Repositories:         &fakeRepos{repos: []domain.Repository{s.repo}},
+		Signals:              s.signals,
+		Environments:         s.envs,
+		Links:                s.links,
+		Tasks:                s.tasks,
+		Conformance:          s.conformance,
+		InstrumentationTasks: s.marked,
 	}, opts...)
 	s.Require().NoError(err)
 	return svc
@@ -339,7 +346,7 @@ func (s *ServiceSuite) TestAsynchronousJobsFinishInTheBackground() {
 	s.Equal(domain.AIJobDone, got.Status)
 }
 
-func (s *ServiceSuite) TestEnableOpensABriefedTaskForTheReleaseEngineer() {
+func (s *ServiceSuite) TestEnableOpensABriefedTaskForTheComponentsDeveloper() {
 	acct := uuid.New()
 	s.envs.envs = []domain.ComponentEnvironment{{ComponentID: s.api.ID, Environment: domain.EnvironmentProduction, Provider: domain.CloudGCP,
 		Status: domain.LinkConfirmed, AccountID: &acct, Resource: &domain.CloudResourceRef{Kind: domain.CloudResourceCloudRunService, ID: "api"}}}
@@ -348,18 +355,21 @@ func (s *ServiceSuite) TestEnableOpensABriefedTaskForTheReleaseEngineer() {
 		{Signal: "http.error_ratio", Golden: true, Status: domain.SignalStateUnbound},
 	}
 
+	s.conformance.report = domain.ConventionReport{Version: 1, Status: domain.ConventionNonconformant, Missing: []string{"service.version"}}
 	task, err := s.svc.Enable(s.ctx, s.api.ID, EnableRequest{Goals: []string{"traces", "metrics", "traces"}, Target: "own_cloud"})
 	s.Require().NoError(err)
 	s.Equal("TC-7", task.Key)
 	s.Equal(s.repo.ID, s.tasks.repo)
 	s.Require().Len(s.tasks.created, 1)
 	req := s.tasks.created[0]
-	s.Equal(s.releaseID, *req.AssigneeAgentID)
+	s.Equal(s.developerID, *req.AssigneeAgentID)
+	s.Len(req.AcceptanceCriteria, 4)
+	s.Equal(domain.InstrumentationTask{TaskID: task.ID, ComponentID: s.api.ID, Environment: domain.EnvironmentProduction}, s.marked.tasks[task.ID])
 	s.Equal(s.api.ID, *req.ComponentID)
 	s.Equal(domain.TaskTypeTechnical, req.TaskType)
 	s.Equal(domain.TaskColumnTodo, req.Column)
 	s.Equal("Enable observability: api (production)", req.Title)
-	for _, want := range []string{"traces, metrics", "(gcp)", "chi · Go", "http.throughput", "http.error_ratio", "prometheus", "create_board_task", "otel-instrumentation"} {
+	for _, want := range []string{"traces, metrics", "(gcp)", "chi · Go", "http.throughput", "http.error_ratio", "prometheus", "missing service.version", "never merge", "otel-instrumentation"} {
 		s.Contains(req.Description, want)
 	}
 }
@@ -406,9 +416,9 @@ func (s *ServiceSuite) TestEnableValidatesTheRequest() {
 	s.Empty(s.tasks.created)
 }
 
-func (s *ServiceSuite) TestEnableWithoutAReleaseEngineerForTheAreaIsRefused() {
+func (s *ServiceSuite) TestEnableWithoutADeveloperForTheAreaIsRefused() {
 	_, err := s.svc.Enable(s.ctx, s.web.ID, EnableRequest{Goals: []string{"rum"}, Target: "self_hosted"})
-	s.ErrorIs(err, ErrNoReleaseEngineer)
+	s.ErrorIs(err, ErrNoDeveloper)
 }
 
 func (s *ServiceSuite) vercelEnv(c domain.Component) domain.ComponentEnvironment {

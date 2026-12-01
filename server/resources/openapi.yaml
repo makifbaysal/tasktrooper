@@ -2332,11 +2332,11 @@ paths:
 
   /v1/components/{componentId}/observability/enable:
     post:
-      summary: Open the release engineer's "enable observability" task
+      summary: Open the component developer's "enable observability" task
       description: >-
-        A technical task in todo on the component, assigned to the release
-        engineer, whose brief has it define the instrumentation work and open
-        the developer's task; it never edits code itself.
+        A technical task in todo on the component, assigned to the developer of
+        its area, whose brief has it instrument the component (or upgrade it) to
+        the OpenTelemetry convention. It is released only once the data conforms.
       security:
         - bearerAuth: []
       parameters:

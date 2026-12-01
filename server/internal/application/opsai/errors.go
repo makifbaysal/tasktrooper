@@ -15,6 +15,10 @@ var (
 	// component's area.
 	ErrNoReleaseEngineer = errors.New("no release engineer is on the team")
 
+	// ErrNoDeveloper: no enabled agent holds the developer role for the
+	// component's area.
+	ErrNoDeveloper = errors.New("no developer for the component is on the team")
+
 	errStoppedOnQuestion = errors.New("the release engineer stopped on a question; answer it in the chat")
 	errTimedOut          = errors.New("the job ran past its time limit and was stopped")
 	errQueuedTooLong     = errors.New("the job waited too long for a free slot; start it again")

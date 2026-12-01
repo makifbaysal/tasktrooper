@@ -83,6 +83,8 @@ func (e *engine) wireObservabilityAI(ctx context.Context, cfg *domain.Config, d 
 	}
 	if d.signals != nil {
 		aiDeps.Signals = d.signals
+		aiDeps.Conformance = d.signals
+		aiDeps.InstrumentationTasks = pgstore.NewInstrumentationTaskStore(e.pgDB)
 	}
 	if d.tasks != nil {
 		aiDeps.Tasks = d.tasks
@@ -96,6 +98,9 @@ func (e *engine) wireObservabilityAI(ctx context.Context, cfg *domain.Config, d 
 		return defs, nil
 	}
 	ai.Start(ctx)
+	if d.tasks != nil {
+		d.tasks.SetInstrumentationChecker(ai)
+	}
 
 	kit := &observabilitytools.ToolKit{Components: model, Definitions: defs, Jobs: ai, SourceUse: pgstore.NewSignalBindingStore(e.pgDB)}
 	if e.opsQuerySvc != nil {

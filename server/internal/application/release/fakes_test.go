@@ -264,6 +264,8 @@ type fakeTasks struct {
 	getErr   error
 	// holdWrites counts HoldMerge calls (merge_hold_test.go).
 	holdWrites int
+	// instrumentation refuses a move to released not made by a person.
+	instrumentation error
 }
 
 func newFakeTasks(tasks ...domain.BoardTask) *fakeTasks {
@@ -291,6 +293,9 @@ func (f *fakeTasks) UpdateTask(_ context.Context, _, taskID uuid.UUID, req domai
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.updates = append(f.updates, req)
+	if f.instrumentation != nil && !req.SkipInstrumentationCheck && req.Column != nil && *req.Column == domain.TaskColumnReleased {
+		return domain.BoardTask{}, f.instrumentation
+	}
 	t, ok := f.tasks[taskID]
 	if !ok {
 		return domain.BoardTask{}, fmt.Errorf("task not found")

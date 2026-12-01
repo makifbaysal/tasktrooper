@@ -5,11 +5,13 @@ import (
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/makifbaysal/tasktrooper/server/internal/application/datasource"
+	"github.com/makifbaysal/tasktrooper/server/internal/application/prompt"
 	"github.com/makifbaysal/tasktrooper/server/internal/domain"
 )
 
@@ -27,10 +29,10 @@ type EnableRequest struct {
 	OTLPEndpoint string   `json:"otlp_endpoint"`
 }
 
-// Enable opens the board task that has the release engineer define the
-// instrumentation work for the component and hand it to the component's
-// developer: the brief carries the component's stack, which signals are
-// bound and what its code already reports.
+// Enable opens the board task that has the component's own developer
+// instrument it, or upgrade it to the current convention: the brief carries
+// the component's stack, what its code reports and what its data lacks. The
+// task is released only once that data conforms (CheckInstrumentation).
 func (s *Service) Enable(ctx context.Context, componentID uuid.UUID, req EnableRequest) (domain.BoardTask, error) {
 	if s.tasks == nil {
 		return domain.BoardTask{}, ErrUnavailable
@@ -65,7 +67,7 @@ func (s *Service) Enable(ctx context.Context, componentID uuid.UUID, req EnableR
 	if err != nil {
 		return domain.BoardTask{}, err
 	}
-	agentID, err := s.releaseEngineer(ctx, domain.ComponentArea(comp.Role.Get()))
+	agentID, err := s.agentFor(ctx, domain.RoleKeyDeveloper, domain.ComponentArea(comp.Role.Get()), ErrNoDeveloper)
 	if err != nil {
 		return domain.BoardTask{}, err
 	}
@@ -87,6 +89,12 @@ func (s *Service) Enable(ctx context.Context, componentID uuid.UUID, req EnableR
 		}
 	}
 	sort.Strings(found)
+	var report domain.ConventionReport
+	if s.conformance != nil {
+		if report, err = s.conformance.Conformance(ctx, comp.ID, env); err != nil {
+			return domain.BoardTask{}, err
+		}
+	}
 	description := enableBriefKey.Render(enableBriefInput{
 		Repository:      repo.Name,
 		Component:       comp.DisplayName(),
@@ -101,24 +109,64 @@ func (s *Service) Enable(ctx context.Context, componentID uuid.UUID, req EnableR
 		Bound:           bound,
 		Unbound:         unbound,
 		Instrumentation: found,
+		Version:         report.Version,
+		VersionFound:    versionText(report),
+		Status:          string(report.Status),
+		Outdated:        report.Conformant && report.Outdated,
+		Missing:         report.Missing,
+		Invalid:         report.Invalid,
 	})
 	title := strings.TrimSpace(enableTitleKey.Render(enableTitleInput{Component: comp.DisplayName(), Environment: string(env)}))
 	if open, ok, err := s.openEnableTask(ctx, repo.ID, comp.ID, title); err != nil {
 		return domain.BoardTask{}, err
 	} else if ok {
+		// A card the release engineer still holds is from before the developer
+		// did this work: it has no change of its own to judge.
+		if open.AssigneeAgentID != nil && *open.AssigneeAgentID == agentID {
+			return open, s.markInstrumentation(ctx, open.ID, comp.ID, env)
+		}
 		return open, nil
 	}
 	compID := comp.ID
-	return s.tasks.CreateTask(ctx, repo.ID, domain.CreateBoardTaskRequest{
-		Title:           title,
-		Description:     description,
-		TaskType:        domain.TaskTypeTechnical,
-		Priority:        domain.TaskPriorityMedium,
-		Column:          domain.TaskColumnTodo,
-		CreatedBy:       enableTaskCreator,
-		ComponentID:     &compID,
-		AssigneeAgentID: &agentID,
+	task, err := s.tasks.CreateTask(ctx, repo.ID, domain.CreateBoardTaskRequest{
+		Title:              title,
+		Description:        description,
+		TaskType:           domain.TaskTypeTechnical,
+		Priority:           domain.TaskPriorityMedium,
+		Column:             domain.TaskColumnTodo,
+		CreatedBy:          enableTaskCreator,
+		ComponentID:        &compID,
+		AssigneeAgentID:    &agentID,
+		AcceptanceCriteria: enableCriteria(),
 	})
+	if err != nil {
+		return domain.BoardTask{}, err
+	}
+	return task, s.markInstrumentation(ctx, task.ID, comp.ID, env)
+}
+
+func (s *Service) markInstrumentation(ctx context.Context, taskID, componentID uuid.UUID, env domain.DeployEnvironment) error {
+	if s.instrumentationTasks == nil {
+		return nil
+	}
+	return s.instrumentationTasks.PutInstrumentationTask(ctx, domain.InstrumentationTask{TaskID: taskID, ComponentID: componentID, Environment: env})
+}
+
+func enableCriteria() []domain.AcceptanceCriterionInput {
+	var out []domain.AcceptanceCriterionInput
+	for _, line := range strings.Split(prompt.Text(enableCriteriaKey), "\n") {
+		if text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-")); text != "" {
+			out = append(out, domain.AcceptanceCriterionInput{Text: text, Position: len(out)})
+		}
+	}
+	return out
+}
+
+func versionText(r domain.ConventionReport) string {
+	if r.VersionFound == nil {
+		return ""
+	}
+	return strconv.Itoa(*r.VersionFound)
 }
 
 // openEnableTask is the component environment's enable task still on the
