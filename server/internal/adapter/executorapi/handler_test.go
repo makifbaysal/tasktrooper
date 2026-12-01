@@ -336,7 +336,7 @@ func TestRedactor(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, string(newRedactor(tt.secrets...)([]byte(tt.in))))
+			assert.Equal(t, tt.want, string(NewRedactor(tt.secrets...)([]byte(tt.in))))
 		})
 	}
 }

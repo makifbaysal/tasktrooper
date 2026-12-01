@@ -20,6 +20,7 @@ import type {
   DesktopUpdatesHost,
   DesktopVoiceHost,
   HostLogsRequest,
+  HostRunActivityRequest,
   HostOverrides,
   HostPreferences,
   HostRunnerSnapshot,
@@ -33,6 +34,7 @@ import type {
   ChildId,
   Diagnostics,
   LogLine,
+  RunActivityPage,
   McpServersState,
   PreflightReport,
   ReflectionConsentState,
@@ -145,6 +147,7 @@ const runner: DesktopRunnerHost = {
   restart: () => call<HostRunnerSnapshot>(CLOUD_CHANNELS.runnerRestart),
   wake: () => call<void>(CLOUD_CHANNELS.runnerWake),
   wakeListening: () => call<void>(CLOUD_CHANNELS.runnerListening),
+  runActivity: (req: HostRunActivityRequest) => call<RunActivityPage>(CLOUD_CHANNELS.runnerRunActivity, req),
 
   logs: (req?: HostLogsRequest) => call<LogLine[]>(CLOUD_CHANNELS.runnerLogs, req ?? {}),
   subscribeLogs,
@@ -277,7 +280,7 @@ const mode = syncString(CLOUD_CHANNELS.accountMode) === "account" ? "account" : 
 const host: DesktopHost = {
   ...(apiBase !== undefined ? { apiBase } : {}),
   ...(apiToken !== undefined ? { apiToken } : {}),
-  bridgeVersion: 13,
+  bridgeVersion: 14,
   mode,
   info: () => call<{ app: string; version: string; platform: string }>(CLOUD_CHANNELS.hostInfo),
   account,

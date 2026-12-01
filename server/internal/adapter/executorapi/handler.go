@@ -94,7 +94,7 @@ func NewHandler(svc *executor.Service, opts Options) *Handler {
 		svc:     svc,
 		token:   []byte(opts.Token),
 		version: opts.Version,
-		redact:  newRedactor(opts.Secrets...),
+		redact:  NewRedactor(opts.Secrets...),
 		runners: opts.GitHubRunner,
 		local:   opts.Local,
 		board:   opts.Board,
@@ -551,7 +551,7 @@ func (h *Handler) write(w http.ResponseWriter, status int, payload any, extraSec
 }
 
 func (h *Handler) redactorWith(extraSecrets ...string) func([]byte) []byte {
-	extra := newRedactor(extraSecrets...)
+	extra := NewRedactor(extraSecrets...)
 	return func(body []byte) []byte { return extra(h.redact(body)) }
 }
 

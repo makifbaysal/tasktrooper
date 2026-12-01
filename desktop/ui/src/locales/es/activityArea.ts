@@ -112,6 +112,9 @@ export const activityArea = {
     other: "Otras ejecuciones ({count})",
     queued: "En cola, aún no iniciada",
     noSteps: "Aún no hay pasos registrados para esta ejecución.",
+    localLive: "En vivo desde este equipo. Tus compañeros ven el resultado cuando termina la ejecución.",
+    runningElsewhere: "Se ejecuta en otro equipo. Sus pasos se muestran allí; el resultado llega aquí cuando termina.",
+    ranElsewhere: "Los pasos de esta ejecución solo se mostraron en el equipo que la ejecutó.",
   },
   panel: {
     title: "Actividad del agente",
@@ -154,5 +157,6 @@ export const activityArea = {
     llm_provider_code_quota_park: "Límite de uso alcanzado: tarea en espera",
     claude_code_result: "La sesión de Claude Code falló",
     quota_resume: "Reanudado tras el límite de uso",
+    activity_truncated: "Demasiados pasos para conservarlos: el resto no se muestra",
   },
 };

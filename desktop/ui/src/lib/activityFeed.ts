@@ -337,6 +337,7 @@ const WARNING_EVENTS = new Set([
   "token_budget_warning",
   "tool_call_skipped",
   "clarification_refused",
+  "activity_truncated",
 ]);
 const INFO_EVENTS = new Set([
   "goal_intake_complete",

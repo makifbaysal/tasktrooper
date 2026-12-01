@@ -252,6 +252,32 @@ export interface AgentDevicesState {
 }
 
 /**
+ * One step of a board run this computer carries out, as the executor wrote it:
+ * the server's session step and its place in the run's file.
+ */
+export interface RunActivityStep {
+  seq: number;
+  id: string;
+  run_id: string;
+  step_type: string;
+  payload: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/**
+ * What this computer holds of one run's steps after `afterSeq`. `known` is
+ * false for a run this computer does not carry out; `last` is what to ask
+ * after next; `live` is false once the run's session has ended here and
+ * everything it wrote has been handed over.
+ */
+export interface RunActivityPage {
+  steps: RunActivityStep[];
+  last: number;
+  live: boolean;
+  known: boolean;
+}
+
+/**
  * One toggle per trigger group. `humanNeeded` covers both a blocked question
  * and a blocked human-decision park — both mean the same thing to the
  * stakeholder ("the board is stuck on you"), so they share one switch.

@@ -70,6 +70,9 @@ export const activityArea: ActivityAreaDict = {
     other: "Diğer çalışmalar ({count})",
     queued: "Sırada, henüz başlamadı",
     noSteps: "Bu çalışma için henüz kayıtlı adım yok.",
+    localLive: "Bu bilgisayardan canlı. Ekip arkadaşların sonucu çalışma bitince görür.",
+    runningElsewhere: "Başka bir bilgisayarda çalışıyor. Adımları orada görünür; sonuç bittiğinde buraya düşer.",
+    ranElsewhere: "Bu çalışmanın adımları yalnızca onu çalıştıran bilgisayarda gösterildi.",
   },
   panel: {
     title: "Ajan etkinliği",
@@ -112,5 +115,6 @@ export const activityArea: ActivityAreaDict = {
     llm_provider_code_quota_park: "Kullanım limitine ulaşıldı: görev beklemeye alındı",
     claude_code_result: "Claude Code oturumu başarısız",
     quota_resume: "Kullanım limiti sonrası devam edildi",
+    activity_truncated: "Saklanamayacak kadar çok adım var: kalanı gösterilmiyor",
   },
 };

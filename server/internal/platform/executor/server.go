@@ -112,6 +112,7 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 	}
 	// Board runs this computer carries out on its own. They are kept on disk,
 	// so no data_dir means none.
+	secrets := append(append(providerSecrets(cfg.Providers), memberSecrets(cfg.MCPServers)...), cfg.Token)
 	var loopback *runner.Loopback
 	var board *boardruns.Service
 	if cfg.DataDir != "" && cfg.CloudURL != "" {
@@ -120,7 +121,7 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 		client.SetRunLedger(boardruns.Ledger{})
 		board, err = boardruns.New(boardruns.Config{
 			DataDir: cfg.DataDir, CloudURL: cfg.CloudURL, Runner: client, Settings: *appCfg, LLM: llmClient,
-			GitHubAPI: opts.GitHubAPI, Loopback: loopback,
+			GitHubAPI: opts.GitHubAPI, Loopback: loopback, Secrets: secrets,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("board runs: %w", err)
@@ -190,7 +191,7 @@ func Start(cfg Config, stdout io.Writer, opts Options) (*Server, error) {
 		GitHubRunner: runnerHost,
 		Token:        cfg.Token,
 		Version:      version(),
-		Secrets:      append(append(providerSecrets(cfg.Providers), memberSecrets(cfg.MCPServers)...), cfg.Token),
+		Secrets:      secrets,
 	})
 
 	listener, err := net.Listen("tcp", cfg.Listen)

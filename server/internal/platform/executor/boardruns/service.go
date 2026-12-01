@@ -43,16 +43,19 @@ type Config struct {
 	Loopback http.RoundTripper
 	// GitHubAPI replaces api.github.com in tests.
 	GitHubAPI string
+	// Secrets are scrubbed from the steps kept for this computer's own app.
+	Secrets []string
 	// Executor replaces the CLIs in tests.
 	Executor func(tr port.RunnerTransport, run *session) port.TaskExecutor
 }
 
 type Service struct {
-	cfg     Config
-	cloud   *cloud
-	held    *heldRuns
-	copies  *copies
-	devices *devices
+	cfg      Config
+	cloud    *cloud
+	held     *heldRuns
+	activity *activityLog
+	copies   *copies
+	devices  *devices
 
 	life   context.Context
 	end    context.CancelFunc
@@ -94,7 +97,7 @@ func New(cfg Config) (*Service, error) {
 	}
 	life, end := context.WithCancel(context.Background())
 	return &Service{
-		cfg: cfg, cloud: newCloud(cfg.CloudURL), held: held, copies: kept, devices: newDevices(cfg.Loopback, cfg.DataDir), life: life, end: end,
+		cfg: cfg, cloud: newCloud(cfg.CloudURL), held: held, activity: newActivityLog(held.dir, cfg.Secrets), copies: kept, devices: newDevices(cfg.Loopback, cfg.DataDir), life: life, end: end,
 		runs: map[string]*localRun{}, byToken: map[string]*session{}, byTask: map[uuid.UUID]*localRun{}, limit: -1, wake: make(chan struct{}),
 	}, nil
 }
@@ -103,6 +106,7 @@ func New(cfg Config) (*Service, error) {
 func (s *Service) Start() {
 	go s.devices.start(s.life)
 	runs := s.held.load()
+	s.activity.sweep(runs)
 	for _, run := range runs {
 		s.copies.pin(run.Offer, run.Config)
 	}
@@ -238,6 +242,7 @@ func (s *Service) begin(h heldRun) {
 		keep := s.carryOut(ctx, run)
 		if !keep {
 			s.held.remove(h.Offer.RunID)
+			s.activity.forget(h.Offer.RunID)
 			s.copies.pin(h.Offer, "")
 		}
 		s.mu.Lock()

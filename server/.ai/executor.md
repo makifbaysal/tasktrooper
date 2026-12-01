@@ -749,6 +749,22 @@ calls the cloud only to claim the run, to write to the board and to settle it.
   the offer with its token, the step the run has reached, its CLI session. It
   goes when the run is settled. A restart claims the held runs again and goes on
   in the same session. Nothing is started on this computer without a claim.
+- **Its steps stay here.** The Runner gets a file-backed `port.ActivityStore`
+  (`boardruns/activity.go`), so what the CLIs and the loop record as session
+  steps is appended to `board-runs/<run_id>.activity.jsonl`, 0600, one JSON
+  line a step: the server's `SessionStep` fields plus `seq`, counted from 1 and
+  carried on after a restart. A session's end is a line `{seq, ended, at}`. The
+  file is made when the run is carried out, before its first step, and goes
+  with the held file; a start removes those no held run has. It is for this
+  computer's own app (`desktop/src/main/runner/run-activity.ts`) and nothing
+  of it is sent to the cloud: the run's `session_run_id` there stays empty.
+  Bounded and scrubbed: text over 16 KB in a step is cut, a step over 256 KB
+  keeps only `{"truncated":true}`, at 4 MB one `activity_truncated` step is
+  written and the rest dropped, and every line passes
+  `executorapi.NewRedactor` over the provider keys, the member's MCP secrets,
+  the executor's token, the run's own token and its clone credential. A step
+  that cannot be written is dropped at debug level; the run never waits for
+  one or fails with one.
 - **The prompt is made here.** A claim carries what is read for that run alone
   (`board.LocalFresh`) and the parts of its configuration this computer does not
   have: agent, skills, rules, repository, workflow, settings, tool definitions

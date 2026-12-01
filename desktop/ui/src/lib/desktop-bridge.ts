@@ -303,6 +303,32 @@ export interface ChooseDirectoryRequest {
 }
 
 /**
+ * One step of a board run this computer carries out: the server's session
+ * step and its place in the run's file on this computer.
+ */
+export interface DesktopRunActivityStep {
+  seq: number;
+  id: string;
+  run_id: string;
+  step_type: string;
+  payload: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/**
+ * What this computer holds of one run's steps after `afterSeq`. `known` is
+ * false for a run this computer does not carry out; `last` is what to ask
+ * after next; `live` is false once the run's session has ended here and
+ * everything it wrote has been handed over.
+ */
+export interface DesktopRunActivityPage {
+  steps: DesktopRunActivityStep[];
+  last: number;
+  live: boolean;
+  known: boolean;
+}
+
+/**
  * The local half. Everything a browser tab cannot do, and nothing else: no
  * generic "run this", no path this page may name, no secret returned.
  */
@@ -330,6 +356,12 @@ export interface DesktopRunnerHost {
   wake?(): Promise<void>;
   /** Absent before bridge 11. */
   wakeListening?(): Promise<void>;
+  /**
+   * Bridge 14, account mode only: the steps of a board run this computer
+   * carries out, read from its own disk, at most 500 a call. Takes the run's
+   * id, never a path; nothing it answers is sent anywhere.
+   */
+  runActivity?(req: { runId: string; afterSeq?: number }): Promise<DesktopRunActivityPage>;
 
   logs(req?: { child?: DesktopChildId | "supervisor"; afterSeq?: number; limit?: number }): Promise<DesktopLogLine[]>;
   subscribeLogs(cb: (lines: DesktopLogLine[]) => void): () => void;
@@ -893,6 +925,7 @@ export interface TaskTrooperDesktopHost {
    * 11: `runner.wakeListening()` — the page reports it is listening for that signal.
    * 12: `account.reflection` — the person's yes to reflection on this computer.
    * 13: `agentDevices` — agents and this computer's simulators and emulators (account mode only).
+   * 14: `runner.runActivity()` — the live steps of a board run this computer carries out (account mode only).
    */
   bridgeVersion?: number;
   /**
@@ -932,6 +965,13 @@ export function desktopAnalytics(): DesktopAnalyticsHost | null {
 
 export function desktopAgentDevices(): DesktopAgentDevicesHost | null {
   return window.__tasktrooperDesktop?.mode === "account" ? (window.__tasktrooperDesktop.agentDevices ?? null) : null;
+}
+
+/** Reads a run's steps from this computer; null in a browser, an older shell and local mode. */
+export function desktopRunActivity(): NonNullable<DesktopRunnerHost["runActivity"]> | null {
+  const host = window.__tasktrooperDesktop;
+  const read = host?.mode === "account" ? host.runner?.runActivity : undefined;
+  return read ? (req) => read(req) : null;
 }
 
 export function desktopAccount(): NonNullable<TaskTrooperDesktopHost["account"]> | null {

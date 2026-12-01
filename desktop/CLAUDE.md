@@ -268,6 +268,24 @@ It is the person's choice of what TaskTrooper does, not a boundary: an agent tha
 may edit this user's files can edit settings.json too (the next runner start reads
 it). Local mode has no such switch and behaves as before.
 
+## A board run's steps on this computer
+
+Account mode only (`src/main/runner/run-activity.ts`, bridge 14
+`runner.runActivity`, `cloud:runner:run-activity`). The executor writes the
+steps of the board runs it carries out to
+`<executorDataDir()>/board-runs/<run id>.activity.jsonl` and sends them
+nowhere (`server/.ai/executor.md`, "Board runs"); this is how the person whose
+computer runs an agent watches it. The page sends a run id and `afterSeq`:
+`validateRunActivity` takes a UUID and nothing else, main builds the path, and
+the usual trusted-origin guard plus an account-mode check come first. The
+answer is `{steps, last, live, known}`: at most 500 steps a call (`live` stays
+true until the rest is read), a half-written last line left out, `known: false`
+for a missing file, a link or one over 8 MB. Lines that are not a step are
+skipped. It is polled, about every 1.5 s while the task's drawer shows the run;
+there is no push. The steps are the agent's own words, tool arguments and tool
+output, scrubbed of secrets by the executor, so they name files of the run's
+checkout; nothing of them leaves the page.
+
 ## Usage statistics
 
 The main process sends GA4 Measurement Protocol events so the owner can count
@@ -332,6 +350,7 @@ are used (`src/main/analytics/`). No SDK; the page only hands events over.
 | Toolchain setup: the install table, detectors, recipe strategies, the job | `src/main/toolchain/` |
 | Who may call the cloud bridge | `src/main/sender-guard.ts` |
 | Account mode's supervisor, the runner child, its stdin config, its log | `src/main/runner/` |
+| The steps of a board run this computer carries out, read for the page | `src/main/runner/run-activity.ts` |
 | Runner pairing (`pairing.bin`), provider keys (`providers.bin`), MCP servers (`mcp-servers.bin`) | `src/main/config/pairing.ts`, `providers.ts`, `mcp-servers.ts` |
 | The API-key window, its rules, its page | `src/main/keys/`, `src/preload/keys.ts`, `src/renderer/keys/` |
 | The Go runner and its executor supervision | `runner/` (its own `CLAUDE.md`) |
@@ -345,9 +364,9 @@ are separate declarations and must be changed together.
 
 ```ts
 window.__tasktrooperDesktop = {
-  info(), apiBase?, apiToken?, bridgeVersion: 10, mode: "local" | "account",
+  info(), apiBase?, apiToken?, bridgeVersion: 14, mode: "local" | "account",
   account: { signIn(origin?), signOut(), state(), openKeys(prefill?), mcp: { list(), set(server), remove(name) } },
-  runner: { snapshot, subscribe, connect, ..., pair, unpair, pairing, restart, wake },
+  runner: { snapshot, subscribe, connect, ..., pair, unpair, pairing, restart, wake, wakeListening, runActivity({runId, afterSeq?}) },
   updates: { status, subscribe, check, restart },
   analytics: { get(), set(on), track({name, params}), identify(userId) },
   toolchain: { report(force?), plan(ids), state(), subscribe, install(ids), cancel(), dismiss(), openPage(id) }
@@ -372,7 +391,10 @@ carries nothing and is ignored outside account mode. 12 `account.reflection`
 (optional on the page's half): the person's yes, in a native dialog
 (`reflection-dialog.ts`), to their company's reflection on this computer, kept
 per company and person (`config/reflection-consent.ts`) and told to the runner
-on its control line at every start and change.
+on its control line at every start and change. 13 `agentDevices` (above).
+14 `runner.runActivity()` (optional `runActivity?` on the page's half): the
+steps of a board run this computer carries out, by the run's id, from this
+computer's disk; refused outside account mode.
 `ToolchainId` is the twenty-seven ids in `TOOLCHAIN_IDS`, in the same order on
 both halves.
 

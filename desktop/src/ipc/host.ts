@@ -40,6 +40,7 @@ import type {
   RemoteAccessState,
   RemoteBinaryDetection,
   RemoteProvider,
+  RunActivityPage,
   RunnerPairingBundle,
   RunnerPairingSummary,
   ToolchainId,
@@ -154,6 +155,13 @@ export interface HostLogsRequest {
   limit?: number;
 }
 
+export interface HostRunActivityRequest {
+  /** The board run's id, as the task's run list names it. */
+  runId: string;
+  /** The `last` of the previous answer; absent reads from the start. */
+  afterSeq?: number;
+}
+
 /**
  * The local half: everything a browser tab cannot do, and nothing else.
  *
@@ -192,6 +200,12 @@ export interface DesktopRunnerHost {
    * it is: the runner then says hello rarely enough to let the cloud sleep.
    */
   wakeListening(): Promise<void>;
+  /**
+   * The steps of a board run this computer carries out, for its own person
+   * to watch: read from this computer's disk, at most 500 a call, and sent
+   * nowhere. Account mode only; `known: false` for anybody else's run.
+   */
+  runActivity(req: HostRunActivityRequest): Promise<RunActivityPage>;
 
   logs(req?: HostLogsRequest): Promise<LogLine[]>;
   subscribeLogs(cb: (lines: LogLine[]) => void): () => void;
@@ -452,8 +466,9 @@ export interface DesktopHost {
    * 11: `runner.wakeListening()` — the page reports it is listening for that signal.
    * 12: `account.reflection` — the person's yes to reflection on this computer.
    * 13: `agentDevices` — agents and this computer's simulators and emulators (account mode only).
+   * 14: `runner.runActivity()` — the live steps of a board run this computer carries out (account mode only).
    */
-  bridgeVersion: 13;
+  bridgeVersion: 14;
   /** Which world this page is in, read synchronously before the first render. */
   mode: AccountMode;
   account: DesktopAccountHost;

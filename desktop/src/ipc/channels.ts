@@ -225,6 +225,11 @@ export const CLOUD_CHANNELS = {
    */
   runnerWake: "cloud:runner:wake",
   runnerListening: "cloud:runner:listening",
+  /**
+   * Account mode only: the steps of a board run this computer carries out,
+   * read from the executor's own file. Takes a run id, never a path.
+   */
+  runnerRunActivity: "cloud:runner:run-activity",
 
   settingsGet: "cloud:settings:get",
   settingsSetPreferences: "cloud:settings:set-preferences",

@@ -57,11 +57,12 @@ import { confirmMcpServer } from "./keys/consent.js";
 import { KeyService } from "./keys/keys.js";
 import { KeysWindow } from "./keys/window.js";
 import { confirmAgentDevices } from "./runner/devices-consent.js";
+import { readRunActivity } from "./runner/run-activity.js";
 import { launchedHidden, setLaunchAtLogin } from "./login-item.js";
 import { quitSequence } from "./quit.js";
 import { isOwnPage, isTrustedFrame } from "./sender-guard.js";
 import { APP_ORIGIN, registerAppSchemePrivileges, serveAppScheme } from "./services/app-scheme.js";
-import { binDir, dataDir } from "./services/detect.js";
+import { binDir, dataDir, executorDataDir } from "./services/detect.js";
 import { NotificationWatcher } from "./services/notifications.js";
 import {
   FEED_DEBUG_ENV,
@@ -803,6 +804,7 @@ const services: IpcServices = {
   runnerListening: () => {
     if (accountMode()) runnerSupervisor.wakeListening();
   },
+  runActivity: (runId: string, afterSeq: number) => readRunActivity(executorDataDir(), runId, afterSeq),
 
   getSettings: (): HostSettings => {
     const { workspaceDir, launchAtLogin, autoConnect, notifications: prefs } = settingsStore.get();

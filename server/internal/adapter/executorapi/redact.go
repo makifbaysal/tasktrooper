@@ -11,10 +11,10 @@ const minSecretLength = 8
 
 var redacted = []byte("[redacted]")
 
-// newRedactor scrubs each secret from an encoded body in both the spelling a
+// NewRedactor scrubs each secret from an encoded body in both the spelling a
 // JSON encoder gives it and the raw one, since a provider error can quote it
 // either way inside a string field.
-func newRedactor(secrets ...string) func([]byte) []byte {
+func NewRedactor(secrets ...string) func([]byte) []byte {
 	var needles [][]byte
 	for _, secret := range secrets {
 		if len(secret) < minSecretLength {

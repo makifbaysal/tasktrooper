@@ -75,6 +75,8 @@ function wire(mode: "local" | "account" = "account", consent: boolean | Promise<
       accountReflectionWithdraw: () => void (calls.push("reflection-withdraw"), (accepted = false)),
       confirmReflection: () => (calls.push("reflection-confirm"), Promise.resolve(consent)),
       accountMode: () => mode,
+      runActivity: (runId: string, afterSeq: number) =>
+        (calls.push(`run-activity ${runId} ${afterSeq}`), Promise.resolve({ steps: [], last: afterSeq, live: true, known: true })),
       agentDevices: () => ({ allowed: devicesAllowed, inUse: 0 }),
       setAgentDevices: (on: boolean) => (calls.push(`devices-set ${on}`), { allowed: (devicesAllowed = on), inUse: 0 }),
       confirmAgentDevices: () => (calls.push("devices-confirm"), Promise.resolve(consent)),
@@ -191,6 +193,36 @@ describe("cloud:agent-devices:*", () => {
     const { calls, invoke } = wire("account");
     await expect(invoke(CLOUD_CHANNELS.agentDevicesSet, from(chrome, "file:///x.html"), { on: true })).rejects.toThrow(/refused/);
     await expect(invoke(CLOUD_CHANNELS.agentDevicesSet, from(accountView, ACCOUNT), { on: 1 })).rejects.toThrow(/invalid request/);
+    expect([...local.calls, ...calls]).toEqual([]);
+  });
+});
+
+describe("cloud:runner:run-activity", () => {
+  const RUN = "0b1f6a52-7c1e-4a5b-9a53-0d6b1a2c3d4e";
+
+  it("reads a run's steps for the account's page, by the run's id", async () => {
+    const { calls, invoke } = wire("account");
+    const page = from(accountView, `${ACCOUNT}/board`);
+    await expect(invoke(CLOUD_CHANNELS.runnerRunActivity, page, { runId: RUN.toUpperCase(), afterSeq: 12 })).resolves.toEqual({
+      steps: [],
+      last: 12,
+      live: true,
+      known: true,
+    });
+    await invoke(CLOUD_CHANNELS.runnerRunActivity, page, { runId: RUN });
+    expect(calls).toEqual([`run-activity ${RUN} 12`, `run-activity ${RUN} 0`]);
+  });
+
+  it("is account mode's and the page's, and takes an id, never a path", async () => {
+    const local = wire("local");
+    await expect(local.invoke(CLOUD_CHANNELS.runnerRunActivity, from(accountView, ACCOUNT), { runId: RUN })).rejects.toThrow(/account mode only/);
+    const { calls, invoke } = wire("account");
+    await expect(invoke(CLOUD_CHANNELS.runnerRunActivity, from(chrome, "file:///x.html"), { runId: RUN })).rejects.toThrow(/refused/);
+    await expect(invoke(CLOUD_CHANNELS.runnerRunActivity, from(accountView, "https://evil.example/board"), { runId: RUN })).rejects.toThrow(/refused/);
+    for (const runId of ["../../pairing.bin", `../${RUN}`, `${RUN}.json`, "/etc/passwd", "", 7]) {
+      await expect(invoke(CLOUD_CHANNELS.runnerRunActivity, from(accountView, ACCOUNT), { runId })).rejects.toThrow(/invalid request/);
+    }
+    await expect(invoke(CLOUD_CHANNELS.runnerRunActivity, from(accountView, ACCOUNT), { runId: RUN, path: "/x", afterSeq: -1 })).rejects.toThrow(/invalid request/);
     expect([...local.calls, ...calls]).toEqual([]);
   });
 });

@@ -112,6 +112,9 @@ export const activityArea = {
     other: "其他运行（{count}）",
     queued: "已排队，尚未开始",
     noSteps: "此运行尚未记录任何步骤。",
+    localLive: "来自这台电脑的实时动态。运行结束后，队友会看到结果。",
+    runningElsewhere: "正在另一台电脑上运行。步骤显示在那台电脑上；运行结束后结果会出现在这里。",
+    ranElsewhere: "此运行的步骤仅在执行它的电脑上显示过。",
   },
   panel: {
     title: "智能体动态",
@@ -154,5 +157,6 @@ export const activityArea = {
     llm_provider_code_quota_park: "已达用量上限：任务已搁置",
     claude_code_result: "Claude Code 会话失败",
     quota_resume: "用量上限解除后已恢复",
+    activity_truncated: "步骤过多，无法全部保留：其余步骤不显示",
   },
 };
