@@ -2,7 +2,7 @@ import { Telescope } from "lucide-react";
 import { useState } from "react";
 import type { DeployEnvironment } from "@/api";
 import { EnableObservabilityDialog } from "@/components/operations/observability/EnableObservabilityDialog";
-import { OPS_RUNTIME_ROLES, type OpsEntity } from "@/components/operations/shell/useOpsEntities";
+import { OPS_INSTRUMENTED_ROLES, type OpsEntity } from "@/components/operations/shell/useOpsEntities";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { useI18n } from "@/hooks/useI18n";
 
@@ -18,7 +18,7 @@ interface EnableObservabilityButtonProps {
 export function EnableObservabilityButton({ entity, env, variant = "outline", className }: EnableObservabilityButtonProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  if (!OPS_RUNTIME_ROLES.includes(entity.role)) return null;
+  if (!OPS_INSTRUMENTED_ROLES.includes(entity.role)) return null;
   return (
     <>
       <Button

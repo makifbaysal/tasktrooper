@@ -18,6 +18,8 @@ A deploy that went green tells you the process started. It says nothing about wh
 5. `run_smoke_checks({ task_id })` when the stored evidence is older than ~30 minutes, or when `early_stop` itself came from a smoke failure and you need a fresh read before deciding.
 6. One read-only acceptance check per observable criterion of **every** task in `release.tasks` (`list_acceptance_criteria` per task) — a release with several tasks is verified in full, not just the card that woke you.
 
+7. When the release carries an "Enable observability" task: send a few real requests through the component, then `check_otel_conformance`. Put its status, version and `missing` in the note. It never decides the release: `nonconformant` is not a reason to roll back, the server returns that card to its developer by itself; `unknown` or `no_data` means a person must connect a source or wait for traffic, so name which.
+
 ## 2. Reading error groups
 
 `list_runtime_errors`' `new: true` is accurate on a provider with native grouping (gcloud). On a provider without one (Vercel, AWS — fallback fingerprint grouping), it only means "this group's first occurrence fell in the back half of whatever window you queried" — querying `since: deployed_at` puts a regression that starts right after the deploy in the window's *front* half, so it can read `new: false` and never show up as a concern.

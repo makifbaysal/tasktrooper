@@ -49,6 +49,12 @@ type enableBriefInput struct {
 	Bound           []string
 	Unbound         []string
 	Instrumentation []string
+	Version         int
+	VersionFound    string
+	Status          string
+	Outdated        bool
+	Missing         []string
+	Invalid         []string
 }
 
 var enableBriefKey = prompt.Define("observability.enable_brief", enableBriefInput{
@@ -56,6 +62,24 @@ var enableBriefKey = prompt.Define("observability.enable_brief", enableBriefInpu
 	Provider: "gcp", Stack: "Go 1.23, chi", Goals: []string{"metrics", "traces", "logs"}, Target: "own_cloud",
 	Bound: []string{"http.throughput"}, Unbound: []string{"http.error_ratio", "http.latency"},
 	Instrumentation: []string{"prometheus"},
+	Version:         1, Status: "nonconformant", Missing: []string{"service.version"},
+})
+
+var enableCriteriaKey = prompt.Define("observability.enable_criteria", struct{}{})
+
+type instrumentationGateInput struct {
+	Status       string
+	Environment  string
+	Outdated     bool
+	Version      int
+	VersionFound string
+	Missing      []string
+	Invalid      []string
+	Unknown      []string
+}
+
+var instrumentationGateKey = prompt.Define("guard.observability_instrumentation_gate", instrumentationGateInput{
+	Status: "nonconformant", Environment: "production", Version: 1, Missing: []string{"service.version"}, Invalid: []string{"deployment.environment.name"},
 })
 
 type enableTitleInput struct {

@@ -33,6 +33,8 @@ func (h *Handler) registerSignalRoutes(app fiber.Router) {
 	app.Post("/v1/signal-bindings/:bindingId/confirm", h.ConfirmSignalBinding)
 	app.Post("/v1/signal-bindings/:bindingId/dismiss", h.DismissSignalBinding)
 	app.Delete("/v1/signal-bindings/:bindingId", h.DeleteSignalBinding)
+	app.Get("/v1/components/:componentId/observability/conformance", h.ComponentConformance)
+	app.Post("/v1/components/:componentId/observability/conformance", h.BindConformantComponent)
 	app.Get("/v1/operations/golden", h.OperationsGolden)
 }
 
@@ -73,6 +75,33 @@ func (h *Handler) SuggestComponentSignals(c *fiber.Ctx) error {
 		return cErrMsg(c, fiber.StatusBadRequest, "invalid component id")
 	}
 	out, err := h.signalsSvc.Suggest(h.enrichContext(c), id, opsEnvironment(c))
+	if err != nil {
+		return signalsErr(c, err)
+	}
+	return c.JSON(out)
+}
+
+// ComponentConformance — GET /v1/components/:componentId/observability/conformance?env=
+func (h *Handler) ComponentConformance(c *fiber.Ctx) error {
+	id, err := parseUUIDParam(c, "componentId")
+	if err != nil {
+		return cErrMsg(c, fiber.StatusBadRequest, "invalid component id")
+	}
+	out, err := h.signalsSvc.Conformance(h.enrichContext(c), id, opsEnvironment(c))
+	if err != nil {
+		return signalsErr(c, err)
+	}
+	return c.JSON(out)
+}
+
+// BindConformantComponent — POST /v1/components/:componentId/observability/conformance?env=
+// Checks again and binds what conformant data feeds, then answers as GET does.
+func (h *Handler) BindConformantComponent(c *fiber.Ctx) error {
+	id, err := parseUUIDParam(c, "componentId")
+	if err != nil {
+		return cErrMsg(c, fiber.StatusBadRequest, "invalid component id")
+	}
+	out, err := h.signalsSvc.BindConformant(h.enrichContext(c), id, opsEnvironment(c))
 	if err != nil {
 		return signalsErr(c, err)
 	}

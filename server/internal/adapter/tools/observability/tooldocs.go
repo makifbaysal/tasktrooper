@@ -9,6 +9,7 @@ func init() {
 		listDataSourceMetricsToolName,
 		proposeSignalBindingToolName,
 		proposeAlertRuleToolName,
+		checkOTelConformanceToolName,
 	} {
 		prompt.Define[struct{}]("tool."+name, struct{}{})
 	}

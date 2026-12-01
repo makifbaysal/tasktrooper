@@ -72,6 +72,7 @@ tool_policy:
         - list_data_source_metrics
         - propose_signal_binding
         - propose_alert_rule
+        - check_otel_conformance
         - codebase_search
         - create_board_task
         - update_board_task

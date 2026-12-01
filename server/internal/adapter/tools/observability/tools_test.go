@@ -50,7 +50,7 @@ func TestGoldenToolDefinitions(t *testing.T) {
 
 func TestEveryToolHasACatalogDocWhosePathsMatchItsSchema(t *testing.T) {
 	execs := NewExecutors(testKit())
-	require.Len(t, execs, 5)
+	require.Len(t, execs, 6)
 	for _, ex := range execs {
 		doc, ok := prompt.Default().ToolDoc(ex.Name())
 		require.Truef(t, ok, "%s has no catalog/system/tools/%s.md", ex.Name(), ex.Name())

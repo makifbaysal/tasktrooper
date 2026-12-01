@@ -720,7 +720,7 @@ the job's repository reads through, or none does yet, are listed and accepted
 (`ToolKit.SourceUse`). Outside a job, a run bound to a repository may name only
 that one (`guard.observability_outside_run_repository`). A job's turn also runs
 under its kind's tool ceiling (`opsai.JobTools`). Granted to
-`release-engineer` only (`roleObservabilityTools`), together with
+`release-engineer` only, `check_otel_conformance` apart (`roleObservabilityTools`), together with
 `codebase_search`, `create_board_task` and `update_board_task` for the
 "enable observability" card. API details: `.ai/api-spec.md` → "Error
 definitions and AI suggestions".
@@ -761,6 +761,13 @@ definitions and AI suggestions".
   environment already has a rule for that signal (or that query), nothing is
   stored and `{existing_rule: {id, name, signal, enabled, created_by}}` comes
   back.
+
+- **`check_otel_conformance`** `{component, environment?, repository_id?}` —
+  `signals.Service.Conformance`: what the connected data sources returned in the
+  last hour judged against the OpenTelemetry convention
+  (`docs/otel-conventions.md`) → `{component, conformance}`, the body of `GET
+  …/observability/conformance`. Read-only; also granted to QA and the five developer
+  agents (`roleTelemetryDiagnoseTools`).
 
 ## MCP Tools
 

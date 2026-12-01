@@ -40,7 +40,7 @@ interface EnableObservabilityDialogProps {
   env: DeployEnvironment;
 }
 
-/** Asks the release engineer to instrument one component in one
+/** Asks the component's developer to instrument one component in one
  * environment: what it reports now, which goals to set up (the gaps found
  * are ticked), and where the telemetry goes. Creating it opens a board task;
  * the dialog then links to it. Mount only while open. */

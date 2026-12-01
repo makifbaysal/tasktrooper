@@ -79,7 +79,10 @@ const (
 	// The task's release was rolled back; its change is reverted on the
 	// default branch and the task goes back for rework.
 	MoveReasonReleaseRolledBack = "release_rolled_back"
-	MoveReasonReconciled        = "reconciled"
+	// The release shipped but the data of the task's instrumentation does not
+	// conform, so the task goes back to fix it forward.
+	MoveReasonInstrumentationNonconformant = "instrumentation_nonconformant"
+	MoveReasonReconciled                   = "reconciled"
 	// MoveReasonReviewRejectedStalled: a reviewer asked for changes and the
 	// reviewers still to decide could not finish a run, so the round is
 	// closed on the verdict it has.

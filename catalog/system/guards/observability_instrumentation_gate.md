@@ -1,0 +1,6 @@
+---
+key: guard.observability_instrumentation_gate
+version: 1
+inputs: [Status, Environment, Outdated, Version, VersionFound, Missing, Invalid, Unknown]
+---
+{{if .Outdated}}The data arriving in {{.Environment}} conforms to version {{.VersionFound}} of the OpenTelemetry convention, and version {{.Version}} is current: upgrade the instrumentation.{{else if eq .Status "nonconformant"}}The data arriving in {{.Environment}} does not conform to version {{.Version}} of the OpenTelemetry convention.{{if .Missing}} Missing: {{join ", " .Missing}}.{{end}}{{if .Invalid}} Wrong value: {{join ", " .Invalid}}.{{end}} Fix the instrumentation and send it through review again; `check_otel_conformance` shows what arrives.{{else if eq .Status "no_data"}}No telemetry under this component's name reached a connected data source in {{.Environment}}. A person should check the endpoint, the token and that a data source reads the store, or move this card on by hand.{{else}}Whether the telemetry in {{.Environment}} conforms could not be established.{{if .Unknown}} Not answered by any connected data source, or not exercised yet: {{join ", " .Unknown}}.{{end}} A person should send traffic or connect a source that can answer, or move this card on by hand.{{end}}

@@ -62,6 +62,7 @@ tool_policy:
         - telemetry_search_traces
         - telemetry_search_logs
         - telemetry_list_errors
+        - check_otel_conformance
         - get_task_pull_request
         - comment_on_pull_request
         - commit_task_changes

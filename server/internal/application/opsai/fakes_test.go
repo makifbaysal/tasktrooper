@@ -178,19 +178,28 @@ func (f *fakeSessions) CancelSession(_ context.Context, sid uuid.UUID, _ string)
 }
 
 type fakeRoles struct {
-	releaseRole uuid.UUID
-	byArea      map[string]uuid.UUID
+	releaseRole   uuid.UUID
+	byArea        map[string]uuid.UUID
+	developerRole uuid.UUID
+	developers    map[string]uuid.UUID
 }
 
 func (f *fakeRoles) RoleByKey(_ context.Context, key string) (domain.AgentRole, error) {
+	if key == domain.RoleKeyDeveloper {
+		return domain.AgentRole{ID: f.developerRole}, nil
+	}
 	if key != domain.RoleKeyRelease {
 		return domain.AgentRole{}, port.ErrNotFound
 	}
 	return domain.AgentRole{ID: f.releaseRole}, nil
 }
 
-func (f *fakeRoles) AgentForRole(_ context.Context, _ uuid.UUID, area string) (*uuid.UUID, error) {
-	if id, ok := f.byArea[area]; ok {
+func (f *fakeRoles) AgentForRole(_ context.Context, role uuid.UUID, area string) (*uuid.UUID, error) {
+	byArea := f.byArea
+	if role == f.developerRole {
+		byArea = f.developers
+	}
+	if id, ok := byArea[area]; ok {
 		return &id, nil
 	}
 	return nil, nil

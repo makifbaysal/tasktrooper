@@ -436,6 +436,11 @@ type UpdateBoardTaskRequest struct {
 	// SystemReason is one of the domain.MoveReason* constants explaining a
 	// TaskActorSystem move; it rides into the board event payload.
 	SystemReason string `json:"-"`
+	// DeployedAt is when the release being finished was deployed: an
+	// instrumentation task is judged on what arrived since.
+	DeployedAt *time.Time `json:"-"`
+	// SkipInstrumentationCheck is a person finishing the release anyway.
+	SkipInstrumentationCheck bool `json:"-"`
 }
 
 type TaskActor string

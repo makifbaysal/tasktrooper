@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type ObservabilityReadiness } from "@/api";
+import { ApiError, type ComponentConformance, type ObservabilityReadiness } from "@/api";
 import type { OpsEntity } from "@/components/operations/shell/useOpsEntities";
 import { I18nProvider } from "@/hooks/useI18n";
 import { writeCache } from "@/lib/uiCache";
@@ -10,6 +10,8 @@ import { writeCache } from "@/lib/uiCache";
 const apiMock = vi.hoisted(() => ({
   getComponentObservability: vi.fn(),
   enableComponentObservability: vi.fn(),
+  getComponentConformance: vi.fn(),
+  bindConformantComponent: vi.fn(),
 }));
 
 vi.mock("@/api", async () => {
@@ -47,6 +49,22 @@ const readiness: ObservabilityReadiness = {
   ],
 };
 
+function conformance(over: Partial<ComponentConformance> = {}): ComponentConformance {
+  return {
+    version: 1,
+    version_found: null,
+    status: "no_data",
+    conformant: false,
+    outdated: false,
+    missing: [],
+    invalid: [],
+    unknown: [],
+    bound_signals: [],
+    bindable: [],
+    ...over,
+  };
+}
+
 function renderButton(target: OpsEntity = entity) {
   return render(
     <MemoryRouter>
@@ -67,6 +85,7 @@ beforeEach(() => {
   writeCache("operations.observability.c-api.production", undefined);
   Object.values(apiMock).forEach((fn) => fn.mockReset());
   apiMock.getComponentObservability.mockResolvedValue(readiness);
+  apiMock.getComponentConformance.mockResolvedValue(conformance());
 });
 
 describe("EnableObservabilityDialog", () => {
@@ -116,8 +135,8 @@ describe("EnableObservabilityDialog", () => {
     expect(within(done).getByRole("link", { name: "Open SHOP-9" })).toHaveAttribute("href", "/board?task=t-9");
   });
 
-  it("asks for at least one goal, and says how to turn the release engineer on when there is none", async () => {
-    apiMock.enableComponentObservability.mockRejectedValue(new ApiError("no release engineer", 409, "no_release_engineer"));
+  it("asks for at least one goal, and says how to turn the developer on when there is none", async () => {
+    apiMock.enableComponentObservability.mockRejectedValue(new ApiError("no developer", 409, "no_developer"));
     renderButton();
     const dialog = await openDialog();
     await within(dialog).findByText("Golden signals bound: 1 of 3");
@@ -128,7 +147,7 @@ describe("EnableObservabilityDialog", () => {
 
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Logs" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Create the task" }));
-    expect(await within(dialog).findByText("No release engineer is on for this component")).toBeInTheDocument();
+    expect(await within(dialog).findByText("No developer is on for this component")).toBeInTheDocument();
   });
 
   it("shows the server's field error under its field", async () => {
@@ -167,6 +186,38 @@ describe("ObservabilityReadinessCard", () => {
     expect(within(card).getByText("Some of its golden signals aren't bound to a data source.")).toBeInTheDocument();
     expect(within(card).getByText("and 1 more")).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Enable observability for api" })).toBeInTheDocument();
+  });
+
+  it("names each attribute the data lacks, and binds nothing", async () => {
+    apiMock.getComponentConformance.mockResolvedValue(
+      conformance({ status: "nonconformant", missing: ["service.version"], invalid: ["deployment.environment.name"], unknown: ["http_server"], bindable: [] }),
+    );
+    renderCard();
+    expect(await screen.findByText("Attribute service.version missing")).toBeInTheDocument();
+    expect(screen.getByText("Attribute deployment.environment.name has a wrong value")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't check: http_server")).toBeInTheDocument();
+    expect(screen.getByText("No convention version")).toBeInTheDocument();
+    expect(apiMock.bindConformantComponent).not.toHaveBeenCalled();
+  });
+
+  it("says when the data follows an older version, and offers the upgrade", async () => {
+    apiMock.getComponentObservability.mockResolvedValue({ ...readiness, suggestions: [] });
+    apiMock.getComponentConformance.mockResolvedValue(conformance({ status: "conformant", conformant: true, outdated: true, version: 2, version_found: 1 }));
+    renderCard();
+    const card = await screen.findByRole("region", { name: "Observability" });
+    expect(within(card).getByText("v1, outdated")).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Enable observability for api" })).toBeInTheDocument();
+  });
+
+  it("binds what conformant data feeds once, then reads the gaps again", async () => {
+    const good = conformance({ status: "conformant", conformant: true, version_found: 1, bindable: ["http.latency"] });
+    apiMock.getComponentConformance.mockResolvedValue(good);
+    apiMock.bindConformantComponent.mockResolvedValue({ ...good, bound_signals: ["http.latency"], bindable: [] });
+    renderCard();
+    await waitFor(() => expect(apiMock.bindConformantComponent).toHaveBeenCalledWith("c-api", "production"));
+    await waitFor(() => expect(apiMock.getComponentObservability).toHaveBeenCalledTimes(2));
+    expect(apiMock.bindConformantComponent).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Convention v1")).toBeInTheDocument();
   });
 
   it("shows nothing without a gap or when the read fails", async () => {

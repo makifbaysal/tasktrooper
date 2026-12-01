@@ -2290,13 +2290,53 @@ paths:
         '404':
           description: Unknown component
 
+  /v1/components/{componentId}/observability/conformance:
+    get:
+      summary: Judge the component's telemetry against the OpenTelemetry convention
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: componentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/OpsEnvironment'
+      responses:
+        '200':
+          description: The conformance report
+        '400':
+          description: Unknown env
+        '404':
+          description: Unknown component
+    post:
+      summary: Check again and bind the signals conformant data feeds
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: componentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/OpsEnvironment'
+      responses:
+        '200':
+          description: The conformance report, bound_signals naming what was bound
+        '400':
+          description: Unknown env
+        '404':
+          description: Unknown component
+
   /v1/components/{componentId}/observability/enable:
     post:
-      summary: Open the release engineer's "enable observability" task
+      summary: Open the component developer's "enable observability" task
       description: >-
-        A technical task in todo on the component, assigned to the release
-        engineer, whose brief has it define the instrumentation work and open
-        the developer's task; it never edits code itself.
+        A technical task in todo on the component, assigned to the developer of
+        its area, whose brief has it instrument the component (or upgrade it) to
+        the OpenTelemetry convention. It is released only once the data conforms.
       security:
         - bearerAuth: []
       parameters:

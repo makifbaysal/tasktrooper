@@ -64,6 +64,7 @@ type ComponentResolver interface {
 }
 
 type Service struct {
+	instrumentation  InstrumentationChecker
 	repos            port.RepositoryStore
 	tasks            port.BoardTaskStore
 	criteria         port.AcceptanceCriterionStore
@@ -1922,6 +1923,9 @@ func (s *Service) UpdateTask(ctx context.Context, repositoryID, taskID uuid.UUID
 			return domain.BoardTask{}, err
 		}
 		if err := s.reviewChainGate(ctx, repo, task, prevColumn, *req.Column); err != nil {
+			return domain.BoardTask{}, err
+		}
+		if err := s.instrumentationCheck(ctx, task.ID, prevColumn, req); err != nil {
 			return domain.BoardTask{}, err
 		}
 		task.Column = *req.Column

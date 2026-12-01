@@ -87,7 +87,9 @@ on read into every Errors inbox answer, with a sweep carrying out the alert, inc
 actions over production. `internal/application/opsai` runs the release engineer's suggestion jobs
 the way issue sync runs the product manager — one chat turn (`session.Service.SendMessage`) whose
 `propose_*` tools (`internal/adapter/tools/observability`) store suggestions and find their job
-through the chat session on the tool call's context — and opens the "enable observability" card.
+through the chat session on the tool call's context — and opens the "enable observability" card,
+which the component's developer works and which is released only once its data conforms to the
+OpenTelemetry convention (`catalog/observability/conventions`, judged by `application/signals`).
 Prompts live in `catalog/system/prompts/observability/`. Details: [API Specification](.ai/api-spec.md#error-definitions-and-ai-suggestions-migration-191).
 
 ## GitHub runner

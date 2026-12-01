@@ -122,24 +122,30 @@ type Deps struct {
 	Links        Links
 	Analytics    Analytics
 	Tasks        TaskBoard
+	// Conformance and InstrumentationTasks are optional: without both an
+	// enable task is released like any other.
+	Conformance          Conformance
+	InstrumentationTasks port.InstrumentationTaskStore
 	// Policy is the server's default tool policy, the base an HTTP chat turn
 	// starts from before the agent's own policy is merged in.
 	Policy domain.ToolPolicy
 }
 
 type Service struct {
-	jobs         port.AIJobStore
-	sessions     Sessions
-	roles        Roles
-	agents       Agents
-	components   Components
-	repos        Repositories
-	signals      Signals
-	environments Environments
-	links        Links
-	analytics    Analytics
-	tasks        TaskBoard
-	policy       domain.ToolPolicy
+	jobs                 port.AIJobStore
+	sessions             Sessions
+	roles                Roles
+	agents               Agents
+	components           Components
+	repos                Repositories
+	signals              Signals
+	environments         Environments
+	links                Links
+	analytics            Analytics
+	tasks                TaskBoard
+	conformance          Conformance
+	instrumentationTasks port.InstrumentationTaskStore
+	policy               domain.ToolPolicy
 
 	now  func() time.Time
 	base context.Context
@@ -196,24 +202,26 @@ func NewService(d Deps, opts ...Option) (*Service, error) {
 		return nil, errors.New("opsai: jobs, components, repositories and roles are required")
 	}
 	s := &Service{
-		jobs:         d.Jobs,
-		sessions:     d.Sessions,
-		roles:        d.Roles,
-		agents:       d.Agents,
-		components:   d.Components,
-		repos:        d.Repositories,
-		signals:      d.Signals,
-		environments: d.Environments,
-		links:        d.Links,
-		analytics:    d.Analytics,
-		tasks:        d.Tasks,
-		policy:       d.Policy,
-		now:          func() time.Time { return time.Now().UTC() },
-		base:         context.Background(),
-		owner:        uuid.NewString(),
-		timeout:      jobTimeout,
-		queueLimit:   jobQueueLimit,
-		sems:         map[string]chan struct{}{},
+		jobs:                 d.Jobs,
+		sessions:             d.Sessions,
+		roles:                d.Roles,
+		agents:               d.Agents,
+		components:           d.Components,
+		repos:                d.Repositories,
+		signals:              d.Signals,
+		environments:         d.Environments,
+		links:                d.Links,
+		analytics:            d.Analytics,
+		tasks:                d.Tasks,
+		conformance:          d.Conformance,
+		instrumentationTasks: d.InstrumentationTasks,
+		policy:               d.Policy,
+		now:                  func() time.Time { return time.Now().UTC() },
+		base:                 context.Background(),
+		owner:                uuid.NewString(),
+		timeout:              jobTimeout,
+		queueLimit:           jobQueueLimit,
+		sems:                 map[string]chan struct{}{},
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -421,14 +429,18 @@ func (s *Service) start(ctx context.Context, kind domain.AIJobKind, repoID uuid.
 
 // releaseEngineer is the enabled agent holding the release role for area.
 func (s *Service) releaseEngineer(ctx context.Context, area string) (uuid.UUID, error) {
-	role, err := s.roles.RoleByKey(ctx, domain.RoleKeyRelease)
+	return s.agentFor(ctx, domain.RoleKeyRelease, area, ErrNoReleaseEngineer)
+}
+
+func (s *Service) agentFor(ctx context.Context, roleKey, area string, none error) (uuid.UUID, error) {
+	role, err := s.roles.RoleByKey(ctx, roleKey)
 	if err != nil {
-		return uuid.Nil, ErrNoReleaseEngineer
+		return uuid.Nil, none
 	}
 	for _, a := range append([]string{area}, domain.AreaFallbacks(area)...) {
 		id, err := s.roles.AgentForRole(ctx, role.ID, a)
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("resolve the release engineer: %w", err)
+			return uuid.Nil, fmt.Errorf("resolve the %s agent: %w", roleKey, err)
 		}
 		if id == nil {
 			continue
@@ -441,7 +453,7 @@ func (s *Service) releaseEngineer(ctx context.Context, area string) (uuid.UUID, 
 		}
 		return *id, nil
 	}
-	return uuid.Nil, ErrNoReleaseEngineer
+	return uuid.Nil, none
 }
 
 // slots is the scope's job semaphore.

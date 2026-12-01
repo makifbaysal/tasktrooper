@@ -313,6 +313,10 @@ export const aiJob: AIJobDict = {
       title: "Nenhum release engineer está ativo para este componente",
       body: "Estas sugestões vêm do agente release engineer. Ative-o em Editar equipe (o lápis ao lado de Equipe na barra lateral) e tente de novo.",
     },
+    no_developer: {
+      title: "Não há ninguém de desenvolvimento ativo para este componente",
+      body: "A instrumentação é feita pelo agente de desenvolvimento do componente. Ative-o em Editar equipe (o lápis ao lado de Equipe na barra lateral) e tente de novo.",
+    },
     unavailable: {
       title: "As sugestões da IA não estão disponíveis neste servidor",
       body: "O release engineer precisa de sessões de chat e de um quadro, e este servidor não tem nenhum dos dois.",
@@ -328,17 +332,17 @@ export const observability: ObservabilityDict = {
   enable: "Ativar observabilidade",
   enableLabel: "Ativar observabilidade para {name}",
   dialogTitle: "Ativar observabilidade para {name}",
-  dialogDescription: "O release engineer planeja a instrumentação para {env} e passa as mudanças de código para quem desenvolve como uma tarefa do quadro. Nada muda até esse trabalho ser feito.",
+  dialogDescription: "Abre uma tarefa para quem desenvolve o componente instrumentá-lo em {env} com OpenTelemetry. Nada muda até você aprovar o pull request.",
   submit: "Criar a tarefa",
   submitting: "Criando…",
   submitFailed: "Não foi possível criar a tarefa",
   fixFields: "Corrija os campos marcados abaixo.",
   close: "Fechar",
-  taskNote: "Abre uma tarefa para o release engineer, que depois abre a de desenvolvimento e confere a telemetria quando ela chegar.",
+  taskNote: "Depois que a versão é verificada, os dados que chegam são conferidos; se faltarem atributos, a tarefa volta para o desenvolvimento.",
   otlpUrl: "URL do endpoint OTLP",
   created: {
     title: "Tarefa {key} criada",
-    body: "O release engineer vai planejar o trabalho e abrir a tarefa de desenvolvimento. Os vínculos e as regras de alerta vêm quando a telemetria chegar.",
+    body: "O desenvolvimento vai abrir um pull request com a instrumentação. Os sinais de ouro são vinculados quando os dados que chegam seguem a convenção.",
     open: "Abrir {key}",
   },
   readiness: {
@@ -400,5 +404,18 @@ export const observability: ObservabilityDict = {
   },
   card: {
     title: "Lacunas de observabilidade",
+    titleNoGaps: "Observabilidade",
+  },
+  conformance: {
+    title: "Convenção do OpenTelemetry",
+    version: "Convenção v{version}",
+    outdated: "v{found}, desatualizada",
+    noVersion: "Sem versão da convenção",
+    conformant: "Os dados que chegam a seguem.",
+    missing: "Falta o atributo {name}",
+    invalid: "O atributo {name} tem um valor incorreto",
+    unknown: "Não foi possível verificar: {names}",
+    unknownAll: "Não foi possível verificar os dados que chegam.",
+    upgrade: "Os dados que chegam usam a v{found}; a atual é a v{version}.",
   },
 };

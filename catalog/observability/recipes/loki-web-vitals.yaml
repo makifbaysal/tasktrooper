@@ -1,0 +1,19 @@
+# Web vitals and JavaScript errors of a browser app instrumented with
+# OpenTelemetry, read from its log events in Loki 3: browser.web_vital and
+# exception attributes arrive as structured metadata on the service's stream.
+id: loki-web-vitals
+source_kind: loki
+applies_to:
+  technology: opentelemetry
+detect:
+  metric: service_name
+params: [service]
+signals:
+  web.lcp: >-
+    quantile_over_time($__quantile, {service_name="$service"} | browser_web_vital_name="lcp" | unwrap browser_web_vital_value | __error__="" [$__interval]) by ()
+  web.inp: >-
+    quantile_over_time($__quantile, {service_name="$service"} | browser_web_vital_name="inp" | unwrap browser_web_vital_value | __error__="" [$__interval]) by ()
+  web.cls: >-
+    quantile_over_time($__quantile, {service_name="$service"} | browser_web_vital_name="cls" | unwrap browser_web_vital_value | __error__="" [$__interval]) by ()
+  web.js_errors: >-
+    sum(rate({service_name="$service"} | exception_type!="" [$__rate]))

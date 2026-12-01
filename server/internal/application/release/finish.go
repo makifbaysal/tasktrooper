@@ -2,6 +2,7 @@ package release
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -38,7 +39,7 @@ func (s *Service) Finish(ctx context.Context, releaseID uuid.UUID, actor domain.
 	if err != nil {
 		return domain.Release{}, err
 	}
-	s.releaseTasks(ctx, updated)
+	s.releaseTasks(ctx, updated, actor)
 	s.postAfterDeployComments(ctx, updated)
 	s.wakeDeployDependents(ctx, updated)
 	s.wakeReleaseQueue(ctx)
@@ -67,11 +68,13 @@ func (s *Service) postAfterDeployComments(ctx context.Context, r domain.Release)
 	}
 }
 
+const releaseMoveFailedComment = "The release finished, but this task could not be moved to released because of an unexpected error. The change is in production; move the task to released by hand."
+
 // releaseTasks moves every task to released, but only the ones still sitting
 // where the release left them: a task already released is a no-op, and
 // a task a human moved elsewhere (need_revision, blocked) is left alone — the
 // release's verdict is not license to override that move.
-func (s *Service) releaseTasks(ctx context.Context, r domain.Release) {
+func (s *Service) releaseTasks(ctx context.Context, r domain.Release, actor domain.ReleaseActor) {
 	if s.tasks == nil {
 		return
 	}
@@ -94,10 +97,52 @@ func (s *Service) releaseTasks(ctx context.Context, r domain.Release) {
 		}
 		col := domain.TaskColumnReleased
 		if _, err := s.tasks.UpdateTask(ctx, r.RepositoryID, t.ID, domain.UpdateBoardTaskRequest{
-			Column:       &col,
-			SystemReason: domain.MoveReasonReleaseVerified,
+			Column:                   &col,
+			SystemReason:             domain.MoveReasonReleaseVerified,
+			DeployedAt:               r.DeployedAt,
+			SkipInstrumentationCheck: actor == domain.ReleaseActorHuman,
 		}); err != nil {
+			var gate *domain.InstrumentationGateError
+			if errors.As(err, &gate) {
+				s.holdInstrumentationTask(ctx, r.RepositoryID, t.ID, gate)
+				continue
+			}
 			log.Warn().Err(err).Str("task_id", t.ID.String()).Msg("release: moving a finished release's task to released failed")
+			s.commentReleaseMoveFailed(ctx, r.RepositoryID, t.ID)
 		}
+	}
+}
+
+// commentReleaseMoveFailed tells a person why a shipped task still sits in
+// done; the error itself stays in the log, it may carry internals.
+func (s *Service) commentReleaseMoveFailed(ctx context.Context, repositoryID, taskID uuid.UUID) {
+	if _, err := s.tasks.AddComment(ctx, repositoryID, taskID, domain.CreateTaskCommentRequest{
+		AuthorType: "system",
+		Content:    releaseMoveFailedComment,
+	}); err != nil {
+		log.Warn().Err(err).Str("task_id", taskID.String()).Msg("release: commenting on a task left in done failed")
+	}
+}
+
+// holdInstrumentationTask leaves the shipped change in production and the
+// release finished: data that is wrong sends the task back to be fixed
+// forward, anything else keeps it in done for a person.
+func (s *Service) holdInstrumentationTask(ctx context.Context, repositoryID, taskID uuid.UUID, gate *domain.InstrumentationGateError) {
+	if gate.Fixable() {
+		if s.mergeState != nil {
+			if err := s.mergeState.ResetMergeState(ctx, taskID); err != nil {
+				log.Warn().Err(err).Str("task_id", taskID.String()).Msg("release: resetting merge state failed")
+			}
+		}
+		col := domain.TaskColumnNeedRevision
+		if _, err := s.tasks.UpdateTask(ctx, repositoryID, taskID, domain.UpdateBoardTaskRequest{
+			Column:       &col,
+			SystemReason: domain.MoveReasonInstrumentationNonconformant,
+		}); err != nil {
+			log.Warn().Err(err).Str("task_id", taskID.String()).Msg("release: sending a nonconformant instrumentation task back failed")
+		}
+	}
+	if _, err := s.tasks.AddComment(ctx, repositoryID, taskID, domain.CreateTaskCommentRequest{AuthorType: "system", Content: gate.Error()}); err != nil {
+		log.Warn().Err(err).Str("task_id", taskID.String()).Msg("release: commenting on an instrumentation task failed")
 	}
 }

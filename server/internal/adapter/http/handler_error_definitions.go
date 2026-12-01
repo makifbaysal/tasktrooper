@@ -76,6 +76,8 @@ func errorDefErr(c *fiber.Ctx, err error) error {
 		return cErrCode(c, fiber.StatusConflict, err, "too_many_definitions")
 	case errors.Is(err, opsai.ErrNoReleaseEngineer):
 		return cErrCode(c, fiber.StatusConflict, err, "no_release_engineer")
+	case errors.Is(err, opsai.ErrNoDeveloper):
+		return cErrCode(c, fiber.StatusConflict, err, "no_developer")
 	case errors.Is(err, opsai.ErrUnavailable):
 		return cErrCode(c, fiber.StatusServiceUnavailable, err, "unavailable")
 	default:
