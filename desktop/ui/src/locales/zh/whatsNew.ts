@@ -8,6 +8,16 @@ export const whatsNew = {
     help: "查看 TaskTrooper 最新版本的更新内容。",
     open: "显示新功能",
   },
+  v0_3_22: {
+    title: "代码索引可在所有仓库完成，PM 可读取商店评论，最低要求 macOS 13",
+    items: {
+      codeIndex: "包含土耳其语等非英语文本的代码不再导致仓库索引失败。如果之前失败过，请在仓库设置中重新索引；索引失败时现在会说明原因。",
+      setupAndScan: "初始扫描会显示正在做什么以及已用时间，团队步骤会等到所有智能体就绪。",
+      storeReviews: "PM 的创意报告会比较竞争对手，并读取你的应用在 App Store 和 Google Play 上的评论。",
+      telemetryConvention: "智能体按统一的 OpenTelemetry 规范为组件添加遥测，应用会指出遥测还缺少什么。",
+      macos13: "macOS 应用现在需要 macOS 13 或更高版本。",
+    },
+  },
   v0_3_21: {
     title: "全新英语语音、更稳定的聊天，以及在自己电脑上的团队运行",
     items: {

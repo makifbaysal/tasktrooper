@@ -8,6 +8,16 @@ export const whatsNew = {
     help: "Sieh nach, was sich in der neuesten Version von TaskTrooper geändert hat.",
     open: "Neuigkeiten anzeigen",
   },
+  v0_3_22: {
+    title: "Der Code-Index wird in jedem Repository fertig, der PM liest Store-Bewertungen, mindestens macOS 13",
+    items: {
+      codeIndex: "Code mit türkischem oder anderem nicht englischem Text lässt den Index eines Repositorys nicht mehr scheitern. Ist er zuvor fehlgeschlagen, starte ihn in den Repository-Einstellungen neu; ein fehlgeschlagener Index nennt jetzt den Grund.",
+      setupAndScan: "Der Einrichtungsscan zeigt, was er tut und wie lange schon, und der Team-Schritt wartet, bis alle Agenten da sind.",
+      storeReviews: "Die Ideenberichte des PM vergleichen Wettbewerber und lesen die Bewertungen deiner App im App Store und bei Google Play.",
+      telemetryConvention: "Agenten instrumentieren deine Komponenten nach einer einheitlichen OpenTelemetry-Konvention, und die App nennt, was der Telemetrie noch fehlt.",
+      macos13: "Die macOS-App benötigt jetzt macOS 13 oder neuer.",
+    },
+  },
   v0_3_21: {
     title: "Eine neue englische Stimme, stabilere Chats und Team-Läufe auf dem eigenen Computer",
     items: {

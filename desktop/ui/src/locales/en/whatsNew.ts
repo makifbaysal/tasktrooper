@@ -10,6 +10,16 @@ export const whatsNew = {
     help: "See what changed in the latest version of TaskTrooper.",
     open: "Show what's new",
   },
+  v0_3_22: {
+    title: "Code indexing finishes on every repository, the PM reads store reviews, macOS 13 is the minimum",
+    items: {
+      codeIndex: "Code in Turkish and other non-English text no longer fails a repository's index. If an index failed before, press Re-index in the repository's settings; a failed index now says why.",
+      setupAndScan: "The setup scan shows what it is doing and for how long, and the team step waits until all your agents have arrived.",
+      storeReviews: "The PM's idea reports compare competitors and read your app's App Store and Google Play reviews.",
+      telemetryConvention: "Agents instrument your components with OpenTelemetry by one convention, and the app names what a component's telemetry still lacks.",
+      macos13: "The macOS app now needs macOS 13 or later.",
+    },
+  },
   v0_3_21: {
     title: "A new English voice, steadier chats and team runs on your own computer",
     items: {
