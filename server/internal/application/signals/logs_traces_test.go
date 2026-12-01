@@ -35,21 +35,22 @@ type tempoKind struct {
 // loki-app and tempo-service recipes.
 type LogsTracesSuite struct {
 	suite.Suite
-	ctx        context.Context
-	now        time.Time
-	dsStore    *mocks.DataSourceStore
-	logs       *mocks.LogsQuerier
-	lokiFinder *mocks.Discoverer
-	lokiValues *mocks.LabelValuesLister
-	traces     *mocks.TracesQuerier
-	bindings   *mocks.SignalBindingStore
-	comps      *mocks.ComponentStore
-	envs       *mocks.EnvironmentStore
-	loki       domain.DataSource
-	tempo      domain.DataSource
-	api        domain.Component
-	sources    *datasource.Service
-	svc        *signals.Service
+	ctx         context.Context
+	now         time.Time
+	dsStore     *mocks.DataSourceStore
+	logs        *mocks.LogsQuerier
+	lokiFinder  *mocks.Discoverer
+	lokiValues  *mocks.LabelValuesLister
+	tempoLister *mocks.LabelValuesLister
+	traces      *mocks.TracesQuerier
+	bindings    *mocks.SignalBindingStore
+	comps       *mocks.ComponentStore
+	envs        *mocks.EnvironmentStore
+	loki        domain.DataSource
+	tempo       domain.DataSource
+	api         domain.Component
+	sources     *datasource.Service
+	svc         *signals.Service
 }
 
 func TestLogsTracesSuite(t *testing.T) { suite.Run(t, new(LogsTracesSuite)) }
@@ -63,6 +64,7 @@ func (s *LogsTracesSuite) SetupTest() {
 	recipes.On("ListUserRecipes", mock.Anything).Return(nil, nil).Maybe()
 	s.logs, s.lokiFinder, s.lokiValues = mocks.NewLogsQuerier(t), mocks.NewDiscoverer(t), mocks.NewLabelValuesLister(t)
 	s.traces = mocks.NewTracesQuerier(t)
+	s.tempoLister = mocks.NewLabelValuesLister(t)
 	s.bindings, s.comps, s.envs = mocks.NewSignalBindingStore(t), mocks.NewComponentStore(t), mocks.NewEnvironmentStore(t)
 
 	lk := mocks.NewDataSourceKindAdapter(t)
@@ -90,7 +92,7 @@ func (s *LogsTracesSuite) SetupTest() {
 	policy := urlguard.HumanConfigured()
 	sources, err := datasource.NewService(datasource.Deps{
 		Store: s.dsStore, Recipes: recipes, URLPolicy: &policy,
-		Kinds: []port.DataSourceKindAdapter{lokiKind{lk, s.logs, s.lokiFinder, s.lokiValues}, tempoKind{tk, s.traces, mocks.NewLabelValuesLister(t)}},
+		Kinds: []port.DataSourceKindAdapter{lokiKind{lk, s.logs, s.lokiFinder, s.lokiValues}, tempoKind{tk, s.traces, s.tempoLister}},
 	})
 	s.Require().NoError(err)
 	s.sources = sources

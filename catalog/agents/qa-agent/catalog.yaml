@@ -32,6 +32,7 @@ tool_policy:
         - telemetry_search_traces
         - telemetry_search_logs
         - telemetry_list_errors
+        - check_otel_conformance
         - browser_navigate
         - browser_screenshot
         - browser_click

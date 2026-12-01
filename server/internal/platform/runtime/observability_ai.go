@@ -106,6 +106,7 @@ func (e *engine) wireObservabilityAI(ctx context.Context, cfg *domain.Config, d 
 	}
 	if d.signals != nil {
 		kit.Bindings = d.signals
+		kit.Conformance = d.signals
 	}
 	if d.alerting != nil {
 		kit.Alerts = d.alerting

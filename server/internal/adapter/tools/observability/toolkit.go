@@ -87,6 +87,7 @@ type ToolKit struct {
 	DataSources DataSources
 	Bindings    SignalBindings
 	Alerts      AlertRules
+	Conformance Conformance
 	SourceUse   SourceUse
 }
 
@@ -109,6 +110,9 @@ func NewExecutors(k *ToolKit) []port.ToolExecutor {
 	}
 	if k.Alerts != nil {
 		out = append(out, &proposeAlertRuleTool{kit: k})
+	}
+	if k.Conformance != nil {
+		out = append(out, &checkOTelConformanceTool{kit: k})
 	}
 	return out
 }

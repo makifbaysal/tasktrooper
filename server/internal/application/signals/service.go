@@ -86,6 +86,7 @@ type Service struct {
 	signals     []domain.Signal
 	signalIndex map[string]domain.Signal
 	golden      map[domain.ComponentRole][]string
+	conventions []domain.OTelConvention
 
 	now               func() time.Time
 	concurrency       int
@@ -96,14 +97,15 @@ type Service struct {
 	queuesBudget      time.Duration
 	tablesBudget      time.Duration
 
-	scope        func(ctx context.Context) string
-	discovery    *discoveryCache
-	goldenCache  *answerCache[domain.GoldenBoard]
-	queuesCache  *answerCache[domain.ComponentQueues]
-	tablesCache  *answerCache[domain.ComponentTables]
-	goldenFlight singleflight.Group
-	queuesFlight singleflight.Group
-	tablesFlight singleflight.Group
+	scope           func(ctx context.Context) string
+	discovery       *discoveryCache
+	goldenCache     *answerCache[domain.GoldenBoard]
+	conventionCache *answerCache[domain.ConventionReport]
+	queuesCache     *answerCache[domain.ComponentQueues]
+	tablesCache     *answerCache[domain.ComponentTables]
+	goldenFlight    singleflight.Group
+	queuesFlight    singleflight.Group
+	tablesFlight    singleflight.Group
 }
 
 type Option func(*Service)
@@ -160,6 +162,7 @@ func NewService(d Deps, opts ...Option) (*Service, error) {
 		storeApps:         d.StoreApps,
 		discovery:         newDiscoveryCache(),
 		goldenCache:       newAnswerCache[domain.GoldenBoard](goldenCacheTTL, goldenCacheSize),
+		conventionCache:   newAnswerCache[domain.ConventionReport](conventionCacheTTL, conventionCacheSize),
 		queuesCache:       newAnswerCache[domain.ComponentQueues](queuesCacheTTL, queuesCacheSize),
 		tablesCache:       newAnswerCache[domain.ComponentTables](queuesCacheTTL, queuesCacheSize),
 	}
@@ -175,6 +178,13 @@ func NewService(d Deps, opts ...Option) (*Service, error) {
 		return nil, fmt.Errorf("signals: %w", err)
 	}
 	s.golden = golden
+	s.conventions, err = LoadConventions(catalog.ObservabilityFS(), s.signalIndex)
+	if err != nil {
+		return nil, fmt.Errorf("signals: %w", err)
+	}
+	if len(s.conventions) == 0 {
+		return nil, errors.New("signals: the catalog has no OpenTelemetry convention")
+	}
 	for _, opt := range opts {
 		opt(s)
 	}

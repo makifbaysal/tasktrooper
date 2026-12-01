@@ -359,6 +359,7 @@ var roleObservabilityTools = []string{
 	"list_data_source_metrics",
 	"propose_signal_binding",
 	"propose_alert_rule",
+	"check_otel_conformance",
 }
 
 func toolPolicyEqual(a, b domain.ToolPolicy) bool {
@@ -394,6 +395,7 @@ var roleTelemetryDiagnoseTools = []string{
 	"telemetry_search_traces",
 	"telemetry_search_logs",
 	"telemetry_list_errors",
+	"check_otel_conformance",
 }
 
 // The release engineer alone changes telemetry, and each of these but

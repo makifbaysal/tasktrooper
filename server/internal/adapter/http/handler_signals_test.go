@@ -367,3 +367,25 @@ func (s *SignalsHandlerSuite) TestQueuesRefusesABadEnvironment() {
 	s.Equal(fiber.StatusBadRequest, status)
 	s.Contains(body["error"], "unknown environment")
 }
+
+func (s *SignalsHandlerSuite) TestConformanceAnswersTheContractShape() {
+	s.bindings.On("ListSignalBindings", mock.Anything, s.component.ID, domain.EnvironmentStaging).Return(nil, nil)
+	s.envs.On("ListEnvironments", mock.Anything, s.component.RepositoryID).Return(nil, nil)
+	s.querier.On("Series", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(domain.SeriesResult{}, nil)
+
+	status, body := s.do("GET", s.componentPath("/observability/conformance?env=staging"), "")
+	s.Require().Equal(fiber.StatusOK, status, body)
+	s.ElementsMatch([]string{
+		"component_id", "environment", "version", "version_found", "status", "conformant", "outdated", "missing", "invalid", "unknown",
+		"attributes", "signals", "sources", "bound_signals", "bindable", "checked_at",
+	}, keysOf(body))
+	s.Equal("no_data", body["status"])
+	s.Nil(body["version_found"])
+
+	status, body = s.do("POST", s.componentPath("/observability/conformance?env=staging"), "")
+	s.Equal(fiber.StatusOK, status)
+	s.Equal([]any{}, body["bound_signals"])
+
+	status, _ = s.do("GET", s.componentPath("/observability/conformance?env=prod"), "")
+	s.Equal(fiber.StatusBadRequest, status)
+}

@@ -66,7 +66,9 @@ type ConventionSignal struct {
 
 // ConventionAlternative names exactly one of Metric, Span, Event or Binding.
 type ConventionAlternative struct {
-	Metric     string
+	Metric string
+	// Prometheus is the series Metric is exported as.
+	Prometheus string
 	Span       string
 	Event      string
 	Binding    string

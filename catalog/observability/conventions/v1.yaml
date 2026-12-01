@@ -44,7 +44,7 @@ signals:
     level: required
     roles: [backend]
     any_of:
-      - {metric: http.server.request.duration, attributes: [http.request.method, http.route, http.response.status_code]}
+      - {metric: http.server.request.duration, prometheus: http_server_request_duration_seconds_count, attributes: [http.request.method, http.route, http.response.status_code]}
       - {span: server, attributes: [http.request.method, http.route, http.response.status_code]}
     feeds: [http.requests, http.error_ratio, http.latency]
   - id: consumer

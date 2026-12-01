@@ -2083,6 +2083,22 @@ jobs another process created (`owner`) are failed with `error: "interrupted by a
   `update_board_task` `blocked_by`, and, woken again when it lands, verify the telemetry and
   propose bindings and disabled rules; it never edits code.
 
+- `GET /v1/components/:id/observability/conformance?env=` → what the connected data sources
+  returned in the last hour judged against the OpenTelemetry convention
+  (`catalog/observability/conventions/v<N>.yaml`, `docs/otel-conventions.md`): `{component_id,
+  environment, version, version_found, status, conformant, outdated, missing, invalid, unknown,
+  attributes: [{key, level, state, value?}], signals: [{id, level, state, missing}], sources:
+  [{data_source_id, name, kind, found, error?}], bound_signals, bindable, checked_at}`. `status` ∈
+  `conformant`, `nonconformant`, `unknown`, `no_data`, `not_applicable`; `state` ∈ `present`,
+  `missing`, `invalid`, `unknown`. `missing`/`invalid`/`unknown` list required names only, and a
+  name is `missing` only where a source that answers every attribute answered without it. Data is
+  judged by the version it declares (`version_found`, null when none); `outdated` is one older than
+  `version`. Kept two minutes.
+- `POST …/observability/conformance?env=` checks again and, when the data conforms, confirms the
+  suggestions its signals feed: unbound signals only, through a recipe the convention lists, on a
+  source that was judged, for the very service judged, and never where the recipe would mix two
+  environments. Answers as GET, `bound_signals` naming what was bound.
+
 **Tables.** `error_definitions` — `repository_id` (cascade), `component_id` (→
 `project_components`, cascade, nullable), `name`, `match` JSONB, `category`, `severity`, `action`,
 `alert_threshold` JSONB (nullable), `source`, `status`, `rationale`, `evidence` JSONB, `task_id` (→

@@ -48,6 +48,7 @@ func (s *Service) sourceChanged(id uuid.UUID) {
 	s.goldenCache.clear()
 	s.queuesCache.clear()
 	s.tablesCache.clear()
+	s.conventionCache.clear()
 	s.discovery.drop(id)
 }
 
@@ -250,4 +251,5 @@ func (s *Service) dropAnswers(ctx context.Context) {
 	s.goldenCache.clearScope(scope)
 	s.queuesCache.clearScope(scope)
 	s.tablesCache.clearScope(scope)
+	s.conventionCache.clearScope(scope)
 }

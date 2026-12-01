@@ -129,5 +129,6 @@ func testKit() *ToolKit {
 		SourceUse:   &fakeSourceUse{},
 		Bindings:    &fakeBindings{},
 		Alerts:      &fakeAlerts{},
+		Conformance: &fakeConformance{},
 	}
 }

@@ -71,9 +71,9 @@ the data proves absent is **missing**; a name no source can answer is
 
 | Source | Answers |
 |---|---|
-| Prometheus, Google Cloud Monitoring | Resource attributes from `target_info` (unknown when the source has none), the request metric and its labels |
-| Tempo, TaskTrooper Telemetry | Resource and span attributes of recent traces |
-| Loki, Elasticsearch, TaskTrooper Telemetry logs | Events and attributes that are present; an absent one stays unknown |
+| Prometheus | Resource attributes from `target_info` (unknown when the source has none), the request metric and its labels |
+| Tempo | Resource and span attributes of recent traces |
+| Google Cloud Monitoring, TaskTrooper Telemetry, Loki, Elasticsearch | Metric labels, spans, events and attributes that are present; an absent one stays unknown |
 | Every other kind | Nothing; its attributes stay unknown |
 
 Only a source holding data whose `service.name` names the component is read.

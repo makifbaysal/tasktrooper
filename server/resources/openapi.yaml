@@ -2290,6 +2290,46 @@ paths:
         '404':
           description: Unknown component
 
+  /v1/components/{componentId}/observability/conformance:
+    get:
+      summary: Judge the component's telemetry against the OpenTelemetry convention
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: componentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/OpsEnvironment'
+      responses:
+        '200':
+          description: The conformance report
+        '400':
+          description: Unknown env
+        '404':
+          description: Unknown component
+    post:
+      summary: Check again and bind the signals conformant data feeds
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: componentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/OpsEnvironment'
+      responses:
+        '200':
+          description: The conformance report, bound_signals naming what was bound
+        '400':
+          description: Unknown env
+        '404':
+          description: Unknown component
+
   /v1/components/{componentId}/observability/enable:
     post:
       summary: Open the release engineer's "enable observability" task

@@ -32,6 +32,7 @@ type conventionDoc struct {
 		Roles []domain.ComponentRole `yaml:"roles"`
 		AnyOf []struct {
 			Metric     string   `yaml:"metric"`
+			Prometheus string   `yaml:"prometheus"`
 			Span       string   `yaml:"span"`
 			Event      string   `yaml:"event"`
 			Binding    string   `yaml:"binding"`
@@ -141,7 +142,7 @@ func decodeConvention(raw []byte, known map[string]domain.Signal) (domain.OTelCo
 				return fail("signal %q: %q is not in the signal catalog", s.ID, a.Binding)
 			}
 			sig.AnyOf = append(sig.AnyOf, domain.ConventionAlternative{
-				Metric: a.Metric, Span: a.Span, Event: a.Event, Binding: a.Binding, Attributes: a.Attributes,
+				Metric: a.Metric, Prometheus: a.Prometheus, Span: a.Span, Event: a.Event, Binding: a.Binding, Attributes: a.Attributes,
 			})
 		}
 		for _, f := range s.Feeds {
