@@ -62,21 +62,34 @@ beforeEach(() => {
   getOpsGolden.mockReset().mockResolvedValue({ generated_at: "", components: [] });
 });
 
-async function rows() {
-  const table = await screen.findByRole("table", { name: "Entities" });
-  await waitFor(() => expect(within(table).getAllByRole("row").length).toBeGreaterThan(1));
-  return within(table)
-    .getAllByRole("row")
+// One synchronous read of the table, so a waitFor around it can retry: an async
+// callback holds waitFor until it settles and spends its whole timeout on one try.
+// The rows come from the DOM because a role query walks the whole shell each time.
+function rowsNow() {
+  const table = document.querySelector<HTMLTableElement>('table[aria-label="Entities"]');
+  return Array.from(table?.rows ?? [])
     .slice(1)
-    .filter((r) => within(r).queryAllByRole("link").length > 0);
+    .filter((r) => r.querySelector("a"));
 }
 
-const rowNames = async () => (await rows()).map((r) => within(r).getAllByRole("link")[0].textContent);
+async function rows() {
+  return waitFor(() => {
+    const found = rowsNow();
+    expect(found).not.toHaveLength(0);
+    return found;
+  });
+}
+
+const rowNamesNow = () => rowsNow().map((r) => r.querySelector("a")!.textContent);
+
+const rowNames = async () => (await rows()).map((r) => r.querySelector("a")!.textContent);
+
+const waitForRowNames = (names: string[]) => waitFor(() => expect(rowNamesNow()).toEqual(names));
 
 describe("OpsExplorerPage — All entities", () => {
   it("lists every entity worst first, with a repository row for an incident no component carries", async () => {
     renderAt("/operations");
-    await waitFor(async () => expect(await rowNames()).toEqual(["api", "docs", "site", "web", "jobs"]));
+    await waitForRowNames(["api", "docs", "site", "web", "jobs"]);
     expect(listAllReleases).toHaveBeenCalledWith({
       statuses: ["deploying", "verifying", "awaiting_verdict", "rolling_back", "released", "rolled_back", "failed"],
       limit: 100,
@@ -146,7 +159,7 @@ describe("OpsExplorerPage — All entities", () => {
 
   it("reads the environment from the URL and offers to connect what does not run there", async () => {
     renderAt("/operations?env=staging");
-    await waitFor(async () => expect(await rowNames()).toEqual(["api", "jobs", "site", "web"]));
+    await waitForRowNames(["api", "jobs", "site", "web"]);
     const web = (await rows()).find((r) => within(r).queryByRole("link", { name: "web" }))!;
     expect(within(web).getByText(/^Not reporting/)).toBeInTheDocument();
     expect(within(web).getByRole("link", { name: "Connect an environment for web" })).toHaveAttribute("href", "/repositories/r-shop?tab=deploy");
@@ -165,7 +178,7 @@ describe("OpsExplorerPage — All entities", () => {
 describe("OpsExplorerPage — type lists", () => {
   it("shows only its type, with the type's golden metric columns blank until a source is bound", async () => {
     renderAt("/operations/services");
-    await waitFor(async () => expect(await rowNames()).toEqual(["api"]));
+    await waitForRowNames(["api"]);
     const table = screen.getByRole("table", { name: "Entities" });
     expect(within(table).getByRole("columnheader", { name: /Response time/ })).toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: /Throughput/ })).toBeInTheDocument();
@@ -178,7 +191,7 @@ describe("OpsExplorerPage — type lists", () => {
     let fail: (e: Error) => void = () => {};
     getOpsGolden.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
     renderAt("/operations/services");
-    await waitFor(async () => expect(await rowNames()).toEqual(["api"]));
+    await waitForRowNames(["api"]);
     const table = screen.getByRole("table", { name: "Entities" });
     expect(within(table).getAllByText("Loading…")).toHaveLength(3);
     expect(within(table).queryByText("No data source bound")).not.toBeInTheDocument();
@@ -211,7 +224,7 @@ describe("OpsExplorerPage — type lists", () => {
       ],
     });
     renderAt("/operations/mobile");
-    await waitFor(async () => expect(await rowNames()).toEqual(["ios", "mac"]));
+    await waitForRowNames(["ios", "mac"]);
     const table = screen.getByRole("table", { name: "Entities" });
     const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toEqual(expect.arrayContaining(["Crash-free users", "Cold start", "ANR rate", "Crash rate"]));
@@ -239,7 +252,7 @@ describe("OpsExplorerPage — type lists", () => {
       ],
     });
     renderAt("/operations/services?env=staging&range=6h");
-    await waitFor(async () => expect(await rowNames()).toEqual(["api"]));
+    await waitForRowNames(["api"]);
     const table = screen.getByRole("table", { name: "Entities" });
     const row = within(table).getAllByRole("row")[1];
     await waitFor(() => expect(within(row).getByText("1.5 s")).toBeInTheDocument());
@@ -264,7 +277,7 @@ describe("OpsExplorerPage — type lists", () => {
       ({ id: `a-${platform}`, repository_id: "r-tools", repository_name: "tools", platform, identifier: "com.acme.tools", state: "live" }) as StoreAppView;
     listAllStoreApps.mockResolvedValue([app("android"), app("ios")]);
     renderAt("/operations/mobile");
-    await waitFor(async () => expect(await rowNames()).toEqual(["tools"]));
+    await waitForRowNames(["tools"]);
     const [row] = await rows();
     expect(within(row).getByRole("link", { name: "tools" })).toHaveAttribute("href", "/operations/mobile/app/r-tools");
     expect(within(row).getByText("iOS · Android · no mobile component")).toBeInTheDocument();
