@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Mascot } from "@/components/ui/mascot";
 import { tStatic } from "@/hooks/useI18n";
+import { reloadForStaleChunk } from "@/lib/staleChunk";
 
 interface Props {
   children: ReactNode;
@@ -9,18 +10,23 @@ interface Props {
 
 interface State {
   error: Error | null;
+  reloading: boolean;
 }
 
 // Top-level boundary so an unhandled render error shows a recoverable fallback
 // instead of unmounting the whole tree (which left the app on a black screen).
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null };
+  state: State = { error: null, reloading: false };
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Pick<State, "error"> {
     return { error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    if (reloadForStaleChunk(error)) {
+      this.setState({ reloading: true });
+      return;
+    }
     console.error("Application error:", error, info.componentStack);
   }
 
@@ -29,6 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   render() {
+    if (this.state.reloading) return null;
     if (this.state.error) {
       return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-center text-foreground">
