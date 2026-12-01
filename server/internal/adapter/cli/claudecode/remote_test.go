@@ -24,6 +24,7 @@ type fakeTransport struct {
 	lines      []string
 	events     []string
 	err        error
+	ensured    string
 }
 
 func (f *fakeTransport) Configured() bool { return f.configured }
@@ -44,6 +45,13 @@ func (f *fakeTransport) Do(ctx context.Context, memberUID string, call port.Runn
 	}
 	if f.err != nil {
 		return nil, f.err
+	}
+	if call.Method == "workspace.ensure" {
+		if f.ensured != "" {
+			return json.RawMessage(f.ensured), nil
+		}
+		// The runner's own rule: the directory lands under agents/.
+		return json.RawMessage(`{"rel":"agents/` + call.Params.(map[string]string)["dir"] + `"}`), nil
 	}
 	return json.RawMessage(`{"exit_code":0}`), nil
 }

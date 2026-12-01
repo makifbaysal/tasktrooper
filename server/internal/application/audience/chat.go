@@ -238,7 +238,7 @@ func (s *Service) Study(ctx context.Context, id uuid.UUID) (StudyDetail, error) 
 	if a, err := s.d.Store.GetAudience(ctx, st.AudienceID); err == nil {
 		st.AudienceName = a.Name
 	}
-	return StudyDetail{Study: st, Answers: answers, Pending: s.pendingPeople(ctx, st, answers), FollowUps: groupFollowUps(msgs, names), Running: s.running(id)}, nil
+	return StudyDetail{Study: st, Answers: answers, Pending: s.pendingPeople(ctx, st, answers), FollowUps: groupFollowUps(msgs, names), Running: s.running(ctx, id)}, nil
 }
 
 func (s *Service) pendingPeople(ctx context.Context, st domain.Study, answers []domain.StudyAnswer) []PendingPerson {

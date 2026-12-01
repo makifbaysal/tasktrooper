@@ -25,14 +25,13 @@ type askRequest struct {
 // ask is one prompt to one final answer, on whichever engine the person's
 // agent lives on: a host-executed CLI answers as a short session in an empty
 // scratch directory with no TaskTrooper tools, an API provider answers
-// directly. Calls share the service's concurrency limit.
+// directly. Calls share their person's concurrency limit.
 func (s *Service) ask(ctx context.Context, a domain.Agent, req askRequest) (string, error) {
-	select {
-	case s.sem <- struct{}{}:
-		defer func() { <-s.sem }()
-	case <-ctx.Done():
-		return "", ctx.Err()
+	release, err := s.acquire(ctx)
+	if err != nil {
+		return "", err
 	}
+	defer release()
 	callCtx, cancel := context.WithTimeout(ctx, s.d.CallTimeout)
 	defer cancel()
 

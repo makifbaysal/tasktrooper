@@ -60,6 +60,8 @@ executor_checkout.go  the post-run half forwarded to it the same way: verify
                  scan, the project model's scan of a checkout (streamed)
 executor_index.go  the code index of this computer's checkouts, forwarded as
                  documents: index.start, index.status, index.search, index.cancel
+executor_audience.go  audience research on this computer: audience.offer, audience.stop
+                 and audience.page forwarded, checked as a board run's
 executor_board.go  board runs on this computer: board.offer and board.stop
                  forwarded, the offer's origin check, the run tokens held to scrub
 local_channel.go  the executor calling this runner's methods: the poll, the
@@ -186,6 +188,7 @@ executor_checkout_test.go  the post-run methods, scan and the index methods
                  stream scrubbed (and seq'd, a durable run), a verification
                  and a scan cancelled by their id, the push token scrubbed
                  from the answer
+executor_audience_test.go  offer, stop and page, the refusals, the token scrubbed
 executor_board_test.go  offer and stop, the origin refusals, the token scrubbed
                  from answers, frames and logs, the board_runs capability
 local_channel_test.go  the local channel against an executor the test serves:
@@ -250,6 +253,9 @@ POST /index.search        → the local executor's status and body
 POST /index.cancel        → the local executor's status and body
 POST /board.offer         → the local executor's status and body
 POST /board.stop          → the local executor's status and body
+POST /audience.offer      → the local executor's status and body
+POST /audience.stop       → the local executor's status and body
+POST /audience.page       → the local executor's status and body
 POST /run.attach          → 200 application/x-ndjson, streamed (404 unknown_run)
 POST /run.status          → 200 application/json
 POST /cancel              → 200 application/json
@@ -283,6 +289,9 @@ POST /cancel              → 200 application/json
 | `POST /board.offer` | `run_id`, `tenant_id` (uuids), `base_url` (this runner's own control plane), `token`, `member_uid` (optional) | the executor's status and body, verbatim but scrubbed; 409 `not_ready` with no executor, 404 `unsupported_method` with one that has no board runs |
 | `POST /reflect.start` | `run_id`, `tenant_id` (uuids), `token`, `engine` (`claude_code`), optional `model`, `prompt`, `timeout_ms` | `200 {v, accepted}` at once (the transport takes any other 2xx for a failure), one at a time (409 `not_ready`) and once per `run_id`: the same run asked for again is answered, not run. 409 `consent_required` until the person accepted on this computer (control line `{"type":"reflection","accepted":bool}`; a withdrawal stops a run). A prompt with an at sign, a leading `/`, `!` or `#`, or a NUL is refused: the CLI expands them whatever tools it has, and the cloud writes an at sign as a JSON escape. The session (`reflect_session.go`) is `session_limited.go`'s no-tool one (`noToolArgs`, `noToolEnv`) with no transcript, in a fresh 0700 temporary directory with no `CLAUDE.md` above it. The report is kept 0600 (`reflection-report.json` beside the runs directory, bound to tenant and member) before it is sent to `POST /internal/runner/reflection`, and sent again at the next hello for 90 minutes; refused on the local channel. `reflect_claude_test.go` runs the installed CLI against an API of its own. The last 20 run ids are kept (`reflection-runs.json`, 0600), so a run is not taken again after a restart either, and one that cannot be recorded is refused. `preflight.report` says `"reflection":true` and `"reflection_accepted"` (`reflect.go`); the cloud half is the hosted service's, and the local edition has none |
 | `POST /board.stop` | `run_id`, `tenant_id` (uuids) | as `board.offer` |
+| `POST /audience.offer` | `job_id`, `tenant_id` (uuids), `base_url` (this runner's own control plane), `token`, `member_uid` | as `board.offer`; `preflight.report` carries `"audience_jobs":true` once an executor has said it serves these |
+| `POST /audience.stop` | `job_id`, `tenant_id` (uuids) | as `board.offer` |
+| `POST /audience.page` | `url` (http or https) | as `board.offer`; `{"text"}` of a page of the public internet, `upstream` for any other address or one that cannot be read |
 | `POST /cancel` | `{"id": "…"}` | `{"v":1,"id":"…","cancelled":true|false}` |
 
 `POST /cancel` names a streamed call: `claude.run`, `opencode.run`,

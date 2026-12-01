@@ -315,7 +315,8 @@ type executorSupervisor struct {
 	// serve of their own; kept across a restart, which serves the same.
 	localTools []string
 	// boardRuns is whether it runs board work, kept the same way.
-	boardRuns bool
+	boardRuns    bool
+	audienceJobs bool
 }
 
 type executorProcess struct {
@@ -580,6 +581,8 @@ type executorHealth struct {
 	Protocol   int      `json:"protocol"`
 	LocalTools []string `json:"local_tools"`
 	BoardRuns  bool     `json:"board_runs"`
+	// AudienceJobs: the executor serves audience.*.
+	AudienceJobs bool `json:"audience_jobs"`
 }
 
 func (e *executorSupervisor) checkHealth(p *executorProcess) error {
@@ -608,6 +611,7 @@ func (e *executorSupervisor) checkHealth(p *executorProcess) error {
 	e.mu.Lock()
 	e.localTools = h.LocalTools
 	e.boardRuns = h.BoardRuns
+	e.audienceJobs = h.AudienceJobs
 	e.mu.Unlock()
 	return nil
 }
@@ -621,6 +625,15 @@ func (e *executorSupervisor) localToolNames() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]string(nil), e.localTools...)
+}
+
+func (e *executorSupervisor) runsAudience() bool {
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.audienceJobs
 }
 
 func (e *executorSupervisor) runsBoards() bool {

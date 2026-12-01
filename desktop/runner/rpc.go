@@ -54,6 +54,9 @@ import (
 //	POST /index.cancel        → the local executor's status and body
 //	POST /board.offer         → the local executor's status and body
 //	POST /board.stop          → the local executor's status and body
+//	POST /audience.offer      → the local executor's status and body
+//	POST /audience.stop       → the local executor's status and body
+//	POST /audience.page       → the local executor's status and body
 //	POST /reflect.start       → 200 application/json; the result goes to the mailbox later
 //	POST /ghrunner.prepare    → the local executor's status and body
 //	POST /ghrunner.start      → the local executor's status and body
@@ -390,6 +393,13 @@ func (s *runnerServer) handler() http.Handler {
 			route(http.MethodPost, s.handleBoardOffer)
 		case "/board.stop":
 			route(http.MethodPost, s.handleBoardStop)
+		case "/audience.offer":
+			// Audience research for the executor to carry out (executor_audience.go).
+			route(http.MethodPost, s.handleAudienceOffer)
+		case "/audience.stop":
+			route(http.MethodPost, s.handleAudienceStop)
+		case "/audience.page":
+			route(http.MethodPost, s.handleAudiencePage)
 		case "/ghrunner.prepare":
 			// This computer's GitHub Actions runners (executor_ghrunner.go).
 			route(http.MethodPost, s.handleGitHubRunnerPrepare)

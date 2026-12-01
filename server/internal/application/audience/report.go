@@ -407,9 +407,14 @@ func (s *Service) synthesize(ctx context.Context, st domain.Study, a domain.Audi
 			}
 		}
 	}
-	report.Methodology = methodologyFor(st, len(ok), len(report.Segments), StudyCallsFor(st.Kind, len(all))+st.ScriptCalls)
-	report.Disclaimer = prompt.Text(disclaimerKey)
+	s.sign(&report, st, len(ok), len(all))
 	return report
+}
+
+// sign adds how the report was made and that its people are invented.
+func (s *Service) sign(report *domain.Report, st domain.Study, answered, asked int) {
+	report.Methodology = methodologyFor(st, answered, len(report.Segments), StudyCallsFor(st.Kind, asked)+st.ScriptCalls)
+	report.Disclaimer = prompt.Text(disclaimerKey)
 }
 
 func nonNilRecs(r []domain.Recommendation) []domain.Recommendation {

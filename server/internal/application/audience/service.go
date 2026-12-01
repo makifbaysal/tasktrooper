@@ -89,6 +89,16 @@ type Deps struct {
 	Brief BriefFunc
 	// Pages reads a landing page from its URL; nil means only pasted text.
 	Pages PageReader
+	// SlotKey names whose concurrency a call counts against, on a server that
+	// serves several people: each has the whole limit. Nil is one limit for all.
+	SlotKey func(context.Context) string
+	// Acquire replaces this service's own limit on concurrent calls.
+	Acquire func(context.Context) (func(), error)
+	// Jobs carries the long work out elsewhere; nil is in this process.
+	Jobs JobHost
+	// Ended is called on the run's own context once a build or a study's work
+	// is over and recorded.
+	Ended func(ctx context.Context, id uuid.UUID)
 	// Background is the process lifetime: a build or a study outlives the
 	// request that started it, keeps its context values and stops with it.
 	Background  context.Context
@@ -98,11 +108,13 @@ type Deps struct {
 }
 
 type Service struct {
-	d   Deps
-	sem chan struct{}
+	d Deps
+
+	slotsMu sync.Mutex
+	slots   map[string]*slot
 
 	mu   sync.Mutex
-	runs map[uuid.UUID]context.CancelFunc
+	runs map[uuid.UUID]run
 }
 
 func NewService(d Deps) *Service {
@@ -118,7 +130,46 @@ func NewService(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{d: d, sem: make(chan struct{}, d.Concurrency), runs: map[uuid.UUID]context.CancelFunc{}}
+	return &Service{d: d, slots: map[string]*slot{}, runs: map[uuid.UUID]run{}}
+}
+
+// slot is one person's share of concurrent calls, kept only while used.
+type slot struct {
+	sem  chan struct{}
+	uses int
+}
+
+// acquire waits for one of the caller's own concurrent calls.
+func (s *Service) acquire(ctx context.Context) (func(), error) {
+	if s.d.Acquire != nil {
+		return s.d.Acquire(ctx)
+	}
+	key := ""
+	if s.d.SlotKey != nil {
+		key = s.d.SlotKey(ctx)
+	}
+	s.slotsMu.Lock()
+	sl := s.slots[key]
+	if sl == nil {
+		sl = &slot{sem: make(chan struct{}, s.d.Concurrency)}
+		s.slots[key] = sl
+	}
+	sl.uses++
+	s.slotsMu.Unlock()
+	drop := func() {
+		s.slotsMu.Lock()
+		defer s.slotsMu.Unlock()
+		if sl.uses--; sl.uses == 0 {
+			delete(s.slots, key)
+		}
+	}
+	select {
+	case sl.sem <- struct{}{}:
+		return func() { <-sl.sem; drop() }, nil
+	case <-ctx.Done():
+		drop()
+		return nil, ctx.Err()
+	}
 }
 
 func invalid(format string, args ...any) error {
@@ -231,32 +282,58 @@ func (s *Service) begin(ctx context.Context, id uuid.UUID) (context.Context, fun
 	}
 	runCtx, cancelRun := context.WithCancel(context.WithoutCancel(ctx))
 	stop := context.AfterFunc(s.d.Background, cancelRun)
-	s.runs[id] = cancelRun
-	s.mu.Unlock()
-	return runCtx, func() {
+	release := func() {
 		stop()
 		cancelRun()
 		s.mu.Lock()
 		delete(s.runs, id)
 		s.mu.Unlock()
+	}
+	s.runs[id] = run{cancel: cancelRun, release: release}
+	s.mu.Unlock()
+	return runCtx, func() {
+		release()
+		s.ended(context.WithoutCancel(runCtx), id)
 	}, nil
+}
+
+func (s *Service) ended(ctx context.Context, id uuid.UUID) {
+	if s.d.Ended != nil {
+		s.d.Ended(ctx, id)
+	}
+}
+
+// run is one background run of this process: release forgets it without
+// saying that it ended.
+type run struct {
+	cancel  context.CancelFunc
+	release func()
+}
+
+func (s *Service) release(id uuid.UUID) {
+	s.mu.Lock()
+	r, ok := s.runs[id]
+	s.mu.Unlock()
+	if ok {
+		r.release()
+	}
 }
 
 func (s *Service) cancelRun(id uuid.UUID) bool {
 	s.mu.Lock()
-	cancel, ok := s.runs[id]
+	r, ok := s.runs[id]
 	s.mu.Unlock()
 	if ok {
-		cancel()
+		r.cancel()
 	}
 	return ok
 }
 
-func (s *Service) running(id uuid.UUID) bool {
+func (s *Service) running(ctx context.Context, id uuid.UUID) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	_, ok := s.runs[id]
-	return ok
+	s.mu.Unlock()
+	return ok || s.holds(ctx, id)
 }
 
 // ---- brief handling
@@ -293,6 +370,8 @@ func NormalizeBrief(b domain.AudienceBrief) (domain.AudienceBrief, error) {
 }
 
 func clip(s string, n int) string {
+	// The database stores no NUL, and no text needs one.
+	s = strings.ReplaceAll(s, "\x00", "")
 	if r := []rune(s); len(r) > n {
 		return string(r[:n])
 	}
@@ -463,7 +542,7 @@ func BuildCalls(n int) int {
 }
 
 func (s *Service) DeleteAudience(ctx context.Context, id uuid.UUID) error {
-	if s.running(id) {
+	if s.running(ctx, id) {
 		return ErrBusy
 	}
 	studies, err := s.d.Store.ListStudies(ctx, &id)
@@ -471,7 +550,7 @@ func (s *Service) DeleteAudience(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	for _, st := range studies {
-		if s.running(st.ID) {
+		if s.running(ctx, st.ID) {
 			return ErrBusy
 		}
 	}
