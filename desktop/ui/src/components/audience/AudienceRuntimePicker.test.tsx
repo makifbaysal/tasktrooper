@@ -39,6 +39,15 @@ describe("AudienceRuntimePicker", () => {
     expect(screen.queryByRole("button", { name: "Use the agent's own" })).not.toBeInTheDocument();
   });
 
+  it("opens on the provider it follows, so nothing has to be picked again", async () => {
+    setAudienceRuntime.mockResolvedValue({ ready: true, provider: "claude_code", model: "opus", chosen: true });
+    renderPicker({ ready: true, agent: "Product Manager", provider: "claude_code", model: "opus" });
+    expect(screen.getByText(/claude_code · opus/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setAudienceRuntime).toHaveBeenCalledWith("claude_code", "opus"));
+  });
+
   it("shows the person's own pick and can hand it back to the agent", async () => {
     setAudienceRuntime.mockResolvedValue({ ready: true, agent: "Product Manager", provider: "claude_code" });
     const onChange = renderPicker({ ready: true, agent: "Audience research", provider: "openai", model: "gpt-5", chosen: true });
