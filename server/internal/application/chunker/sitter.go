@@ -239,7 +239,8 @@ func (c *sitterCollector) signature(node *sitter.Node) string {
 	text = strings.TrimRight(text, "{(=")
 	text = strings.TrimSpace(text)
 	if len(text) > maxSignatureChars {
-		text = text[:maxSignatureChars] + "…"
+		// The limit counts bytes and may fall inside a character.
+		text = strings.ToValidUTF8(text[:maxSignatureChars], "") + "…"
 	}
 	return text
 }

@@ -76,7 +76,7 @@ func truncateDoc(doc string, maxDocChars int) string {
 		return doc
 	}
 	if maxDocChars <= 3 {
-		return doc[:maxDocChars]
+		return strings.ToValidUTF8(doc[:maxDocChars], "")
 	}
-	return doc[:maxDocChars-3] + "..."
+	return strings.ToValidUTF8(doc[:maxDocChars-3], "") + "..."
 }

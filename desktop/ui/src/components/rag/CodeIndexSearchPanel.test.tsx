@@ -49,4 +49,16 @@ describe("CodeIndexSearchPanel heading scale", () => {
       "text-heading",
     );
   });
+
+  it("says why the index failed", async () => {
+    getRepositoryIndexStatus.mockResolvedValue({ status: "failed", error: "the embedding engine is away", file_count: 0, chunk_count: 0 });
+    render(
+      <I18nProvider>
+        <MemoryRouter>
+          <CodeIndexSearchPanel repositories={[repo()]} />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(await screen.findByText("the embedding engine is away")).toBeInTheDocument();
+  });
 });
