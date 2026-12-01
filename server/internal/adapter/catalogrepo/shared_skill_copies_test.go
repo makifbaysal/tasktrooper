@@ -10,6 +10,8 @@ var skillVariantAllowList = map[string]bool{
 	// backend ships a container; frontend ships a container OR a static
 	// export — the two decks of steps are not interchangeable.
 	"cloud-deploy-gcp-aws": true,
+	// each developer's copy holds its own stacks; the release engineer judges.
+	"otel-instrumentation": true,
 }
 
 // TestSharedSkillsStayIdentical catches the drift 987625f introduced in

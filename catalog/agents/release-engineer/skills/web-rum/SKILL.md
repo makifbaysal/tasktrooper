@@ -7,6 +7,8 @@ source: GoogleChrome/web-vitals (Apache-2.0), getsentry/sentry-javascript and Po
 
 # Real-user monitoring for a web frontend
 
+A frontend instrumented by the OpenTelemetry convention (`browser.web_vital` and `exception` events, `session.id`) already covers these signals from its developer's `otel-instrumentation` skill; add none of the paths below beside it. They are for an app that cannot take it, or already runs one of these tools.
+
 What the frontend's golden signals need: Largest Contentful Paint, Interaction to Next Paint, Cumulative Layout Shift (judged at the 75th percentile), page views, and front-end errors. Choose one path per app; never ship two RUM SDKs.
 
 ## Path 1 — the app's own backend (no vendor)

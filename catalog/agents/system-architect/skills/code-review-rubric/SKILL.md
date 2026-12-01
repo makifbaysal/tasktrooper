@@ -49,6 +49,10 @@ Every task a developer finishes lands in code_review as a pull request. You are 
 **Testing**
 - Tests verify real behavior, not mocks. Edge cases covered. New behavior has tests in the same diff. Pipeline green.
 
+**Instrumentation** (only where the component already reports with OpenTelemetry, or the task is to make it)
+- A new endpoint, screen, job or consumer reports by the convention's names (the developers' rule otel-convention): missing, or a raw path or id as a route or span name, is Important. A secret or personal data in an attribute, or an ingest token in a browser or app bundle, is Critical.
+- An instrumentation task's closing comment carries the local receiver's output; without it the criterion is unmet. A second SDK beside an existing one is Important.
+
 **Frontend / UI changes (web)**
 - Component placed at the right atomic level and reused instead of rebuilt — `INVENTORY.md` updated for any new component.
 - Presentation-only below pages: atoms/molecules/organisms/templates take props in and callbacks out — no data hooks, no API calls.

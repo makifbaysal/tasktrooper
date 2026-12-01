@@ -1,13 +1,13 @@
 ---
 name: otel-instrumentation
 category: observability
-description: Use when an "enable observability" card asks for metrics, traces or logs - what the developer task must add per language (Go, Node/TS, Python, Java/Kotlin, .NET, Ruby, PHP), the zero-code agents, the OTEL_* environment variables and resource attributes, and how to reach GCP, AWS, Vercel or a plain OTLP endpoint
+description: Use when reading or judging a component's OpenTelemetry instrumentation, or writing a developer task for it - what it must carry per language (Go, Node/TS, Python, Java/Kotlin, .NET, Ruby, PHP), the zero-code agents, the OTEL_* environment variables and resource attributes, and how to reach GCP, AWS, Vercel or a plain OTLP endpoint
 source: open-telemetry/opentelemetry.io docs (CC BY 4.0), adapted
 ---
 
 # OpenTelemetry instrumentation
 
-You never write this code yourself. This skill is what you put into the developer's task: exact packages, where the SDK starts, the environment it reads, and acceptance criteria that can be observed in the target environment.
+You never write this code yourself. The component's developer does, from their own `otel-instrumentation` skill; this one is what you need to judge it, to say what a person must set up, and to write a developer task when an older card asks for one.
 
 ## Always the same
 
@@ -16,7 +16,7 @@ Every service gets the same identity, set through the environment rather than in
 | Variable | Value |
 |---|---|
 | `OTEL_SERVICE_NAME` | the component's name, stable across deploys (`checkout-api`) |
-| `OTEL_RESOURCE_ATTRIBUTES` | `service.version=<release tag or commit>,deployment.environment.name=<production|staging>` — also set the older `deployment.environment` key while the backend's dashboards still read it |
+| `OTEL_RESOURCE_ATTRIBUTES` | `service.version=<commit SHA>,deployment.environment.name=<production|staging>,tasktrooper.component=<path>,tasktrooper.convention.version=1` — also set the older `deployment.environment` key while the backend's dashboards still read it |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | the collector or backend base URL (`http://otel-collector:4318`) |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` (default for most SDKs) or `grpc` (port 4317) |
 | `OTEL_EXPORTER_OTLP_HEADERS` | auth for a hosted endpoint (`authorization=Bearer …`) — a secret, declared with `declare_env_vars`, never committed |
@@ -25,11 +25,13 @@ Every service gets the same identity, set through the environment rather than in
 
 `service.version` is what lets a deploy-impact read tell the release apart; leaving it out makes every release look the same.
 
+Required names by component type and how they are judged: `check_otel_conformance`.
+
 ## Per language
 
 - **Go** — no general zero-code agent (the eBPF `opentelemetry-go-instrumentation` is not production-grade for most stacks). Add `go.opentelemetry.io/otel`, `go.opentelemetry.io/otel/sdk`, `.../exporters/otlp/otlptrace/otlptracehttp` and `.../otlpmetric/otlpmetrichttp`; build the tracer and meter providers in `main` from `resource.Default()` merged with the env, register them globally, and `Shutdown` them on exit. Wrap the router with `go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp` (or `otelgin`, `otelecho`, `otelgrpc`), outbound clients with `otelhttp.NewTransport`, the database with `github.com/XSAM/otelsql`. Logs: the `go.opentelemetry.io/contrib/bridges/otelslog` handler, or keep `slog` JSON on stdout with `trace_id`/`span_id` fields.
-- **Node.js / TypeScript** — zero-code: `@opentelemetry/api` + `@opentelemetry/auto-instrumentations-node`, started with `NODE_OPTIONS="--require @opentelemetry/auto-instrumentations-node/register"`. With code: `@opentelemetry/sdk-node` and `getNodeAutoInstrumentations()` in an `instrumentation.ts` loaded before anything else (`--import ./instrumentation.mjs` for ESM). Next.js: `@vercel/otel` with `registerOTel({ serviceName })` in `instrumentation.ts`.
-- **Python** — zero-code: `opentelemetry-distro` and `opentelemetry-exporter-otlp`, then `opentelemetry-bootstrap -a install` in the image build, and run under `opentelemetry-instrument` (`opentelemetry-instrument gunicorn app:app`; with gunicorn's `--preload` or forking servers, initialise in `post_fork`). Logs: `OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true`.
+- **Node.js / TypeScript** — zero-code: `@opentelemetry/api` + `@opentelemetry/auto-instrumentations-node`, started with `NODE_OPTIONS="--require @opentelemetry/auto-instrumentations-node/register"`. With code: `@opentelemetry/sdk-node` and `getNodeAutoInstrumentations()` in an `instrumentation.ts` loaded before anything else (`--import ./instrumentation.mjs` for ESM). Next.js: `@vercel/otel` with `registerOTel({ serviceName, attributes })` in `instrumentation.ts`, and the OpenTelemetry 2.x packages (`@latest-2`).
+- **Python** — zero-code: `opentelemetry-distro` and `opentelemetry-exporter-otlp`, then `opentelemetry-bootstrap -a install` in the image build, and run under `opentelemetry-instrument` (`opentelemetry-instrument gunicorn app:app`; with gunicorn's `--preload` or forking servers, initialise in `post_fork`). Set `OTEL_SEMCONV_STABILITY_OPT_IN=http`, or the old HTTP names are sent and do not conform. Logs: `OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=true`.
 - **Java / Kotlin** — zero-code: the `opentelemetry-javaagent.jar` from the opentelemetry-java-instrumentation releases, attached with `JAVA_TOOL_OPTIONS=-javaagent:/otel/opentelemetry-javaagent.jar`. Spring Boot without an agent (native images): `io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter`. Micrometer metrics: `micrometer-registry-otlp`.
 - **.NET** — zero-code: OpenTelemetry .NET Automatic Instrumentation (its install script sets the `CORECLR_*` profiler variables). With code: `OpenTelemetry.Extensions.Hosting`, `OpenTelemetry.Instrumentation.AspNetCore`, `OpenTelemetry.Instrumentation.Http`, `OpenTelemetry.Exporter.OpenTelemetryProtocol`, then `builder.Services.AddOpenTelemetry().WithTracing(t => t.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation()).WithMetrics(m => m.AddAspNetCoreInstrumentation()).UseOtlpExporter();` and `builder.Logging.AddOpenTelemetry()`.
 - **Ruby** — `opentelemetry-sdk`, `opentelemetry-exporter-otlp`, `opentelemetry-instrumentation-all`; in an initializer `OpenTelemetry::SDK.configure { |c| c.use_all }`.
@@ -55,4 +57,4 @@ Never "the SDK is installed" or "it compiles" — those pass without one span ar
 
 ## After it ships
 
-`list_data_source_metrics` shows whether the new metric names (`http_server_request_duration_seconds_*` in Prometheus naming) are there, and `propose_signal_binding` binds the golden signals to them. No data source reads the target yet: say so on the card — a person adds it under Operations → Data sources.
+`check_otel_conformance` judges what arrives; when it conforms the golden signals bind on their own. Otherwise `list_data_source_metrics` shows whether the new metric names (`http_server_request_duration_seconds_*` in Prometheus naming) are there, and `propose_signal_binding` binds the golden signals to them. No data source reads the target yet: say so on the card — a person adds it under Operations → Data sources.
