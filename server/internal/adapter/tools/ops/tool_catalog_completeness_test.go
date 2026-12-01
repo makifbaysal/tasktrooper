@@ -11,7 +11,7 @@ import (
 // checks exist alongside internal/platform/runtime's general completeness
 // test.
 func TestEveryOpsToolHasACatalogDoc(t *testing.T) {
-	for _, ex := range NewExecutors(testKit()) {
+	for _, ex := range testExecutors() {
 		if _, ok := prompt.Default().ToolDoc(ex.Name()); !ok {
 			t.Errorf("%s has no catalog/system/tools/%s.md", ex.Name(), ex.Name())
 		}
@@ -19,7 +19,7 @@ func TestEveryOpsToolHasACatalogDoc(t *testing.T) {
 }
 
 func TestOpsToolDocParamPathsMatchSchema(t *testing.T) {
-	for _, ex := range NewExecutors(testKit()) {
+	for _, ex := range testExecutors() {
 		doc, ok := prompt.Default().ToolDoc(ex.Name())
 		if !ok {
 			continue

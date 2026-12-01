@@ -33,6 +33,7 @@ agents and [custom agents](custom-agents.md) can be granted any subset.
 | `fetch_url` | HTTP GET, HTML responses stripped to visible text | Every role that holds `roleWebTools` — developers, `product-manager`, `system-architect`, `qa-agent` |
 | `http_request` | A full HTTP request (any method, headers, body) against a running build or API, headless | `qa-agent` |
 | `download_file` | Downloads a binary asset (image, font, icon) into the workspace | Rides with the workspace write tools; lost in review/QA verdict columns |
+| `list_store_reviews` | Reads the App Store and Google Play reviews of a repository's linked app with the connected store credentials; read-only, no author names, size-capped | `product-manager` |
 | `web_search` | Keyless web search (DuckDuckGo, falling back to Bing) | Same roles as `fetch_url` |
 | `search_boilerplate_catalog` | Searches the shared boilerplate repository for a starter stack to copy instead of writing one from scratch | Developer roles |
 

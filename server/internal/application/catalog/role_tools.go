@@ -202,6 +202,8 @@ func productManagerToolPolicy() domain.ToolPolicy {
 	tools = append(tools, "get_project_brief", "list_links")
 	// Whether a service is healthy and meeting its SLOs, to answer "how is it doing" and to size work; nothing deeper.
 	tools = append(tools, "telemetry_get_service", "telemetry_list_slos")
+	// What people wrote about the app in the stores. Strangers' text: the PM alone reads it.
+	tools = append(tools, "list_store_reviews")
 	// Audience research: synthetic personas written from the project's brief,
 	// studies that ask them whether they would pay, reports, 1:1 talks. Every
 	// call that spends model calls needs the user's yes (`user_approved`).

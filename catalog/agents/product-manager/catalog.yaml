@@ -45,6 +45,7 @@ tool_policy:
         - list_links
         - telemetry_get_service
         - telemetry_list_slos
+        - list_store_reviews
         - audience_list
         - audience_get
         - audience_create
