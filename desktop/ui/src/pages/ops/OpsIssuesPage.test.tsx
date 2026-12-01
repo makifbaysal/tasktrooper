@@ -135,12 +135,19 @@ beforeEach(() => {
   mocks.proposeIncidentRemedy.mockReset();
 });
 
+// One synchronous read of the table, so a waitFor around it can retry: an async
+// callback holds waitFor until it settles and spends its whole timeout on one try.
+function issueTitlesNow() {
+  const links = document.querySelectorAll('table[aria-label="Issues"] a[aria-label^="Open issue"]');
+  return Array.from(links, (a) => a.textContent);
+}
+
 async function issueTitles() {
-  const table = await screen.findByRole("table", { name: "Issues" });
-  await waitFor(() => expect(within(table).getAllByRole("link", { name: /^Open issue/ }).length).toBeGreaterThan(0));
-  return within(table)
-    .getAllByRole("link", { name: /^Open issue/ })
-    .map((a) => a.textContent);
+  return waitFor(() => {
+    const found = issueTitlesNow();
+    expect(found).not.toHaveLength(0);
+    return found;
+  });
 }
 
 const rowOf = (title: string) => screen.getByRole("link", { name: `Open issue: ${title}` }).closest("tr")!;
@@ -166,7 +173,7 @@ describe("OpsIssuesPage", () => {
     await issueTitles();
     fireEvent.click(screen.getByRole("switch", { name: "Include resolved and ignored" }));
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("closed=1"));
-    await waitFor(async () => expect(await issueTitles()).toEqual(["Checkout is down", "Site is slow", "Jobs are slow", "Site was down"]));
+    await waitFor(() => expect(issueTitlesNow()).toEqual(["Checkout is down", "Site is slow", "Jobs are slow", "Site was down"]));
     expect(mocks.listIncidents).toHaveBeenCalledWith({ repositoryId: undefined, status: undefined, limit: 500 });
   });
 
@@ -178,7 +185,7 @@ describe("OpsIssuesPage", () => {
     expect(await issueTitles()).toEqual(["Site is slow"]);
     fireEvent.click(screen.getByRole("button", { name: /^All/ }));
     fireEvent.change(screen.getByRole("searchbox", { name: "Search issues" }), { target: { value: "jobs" } });
-    await waitFor(async () => expect(await issueTitles()).toEqual(["Jobs are slow"]));
+    await waitFor(() => expect(issueTitlesNow()).toEqual(["Jobs are slow"]));
   });
 
   it("opens ?id= straight from a notification, even a closed issue the list leaves out", async () => {
@@ -223,7 +230,7 @@ describe("OpsIssuesPage", () => {
     expect(mocks.listIncidents).toHaveBeenCalledWith({ repositoryId: "r-site", status: LIVE, limit: 500 });
     fireEvent.click(screen.getByRole("button", { name: "Show issues of every repository" }));
     await waitFor(() => expect(screen.getByTestId("where")).not.toHaveTextContent("repository="));
-    await waitFor(async () => expect(await issueTitles()).toHaveLength(3));
+    await waitFor(() => expect(issueTitlesNow()).toHaveLength(3));
   });
 
   it("asks before ignoring an issue, then reads the list again", async () => {

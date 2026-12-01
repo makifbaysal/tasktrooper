@@ -105,12 +105,13 @@ function renderAt(path: string) {
   );
 }
 
-async function rows() {
-  const table = await screen.findByRole("table", { name: "Alert rules" });
-  return within(table)
-    .getAllByRole("row")
+// One synchronous read of the table, so a waitFor around it can retry: an async
+// callback holds waitFor until it settles and spends its whole timeout on one try.
+function rowNamesNow() {
+  const table = document.querySelector<HTMLTableElement>('table[aria-label="Alert rules"]');
+  return Array.from(table?.rows ?? [])
     .slice(1)
-    .map((r) => within(r).getAllByRole("cell")[1].textContent);
+    .map((r) => r.cells[1].textContent);
 }
 
 beforeEach(() => {
@@ -152,7 +153,7 @@ beforeEach(() => {
 describe("OpsAlertsPage", () => {
   it("lists the environment's rules worst first, the condition in words, with states as filters", async () => {
     renderAt("/operations/alerts");
-    await waitFor(async () => expect(await rows()).toEqual(["Slow checkout", "Errors up", "Web vitals"]));
+    await waitFor(() => expect(rowNamesNow()).toEqual(["Slow checkout", "Errors up", "Web vitals"]));
     expect(apiMock.listAlertRules).toHaveBeenCalledWith({ componentId: undefined });
 
     const table = screen.getByRole("table", { name: "Alert rules" });
@@ -166,12 +167,12 @@ describe("OpsAlertsPage", () => {
     const firing = within(strip).getByRole("button", { name: /Firing/ });
     expect(firing).toHaveTextContent("1");
     fireEvent.click(firing);
-    await waitFor(async () => expect(await rows()).toEqual(["Slow checkout"]));
+    await waitFor(() => expect(rowNamesNow()).toEqual(["Slow checkout"]));
     expect(screen.getByTestId("where")).toHaveTextContent("state=firing");
 
     fireEvent.click(firing);
     fireEvent.change(screen.getByRole("searchbox", { name: "Search alert rules" }), { target: { value: "lcp" } });
-    await waitFor(async () => expect(await rows()).toEqual(["Web vitals"]));
+    await waitFor(() => expect(rowNamesNow()).toEqual(["Web vitals"]));
   });
 
   it("switches a rule off in place and keeps the server's answer", async () => {
@@ -201,7 +202,7 @@ describe("OpsAlertsPage", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(apiMock.deleteAlertRule).toHaveBeenCalledWith("Slow checkout"));
     await waitFor(() => expect(screen.getByTestId("where")).not.toHaveTextContent("rule="));
-    await waitFor(async () => expect(await rows()).toEqual(["Errors up", "Web vitals"]));
+    await waitFor(() => expect(rowNamesNow()).toEqual(["Errors up", "Web vitals"]));
   });
 
   it("follows a rule's link into its own environment", async () => {

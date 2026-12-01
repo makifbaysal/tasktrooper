@@ -88,18 +88,29 @@ beforeEach(() => {
   listOpsLogs.mockReset().mockResolvedValue(firstPage);
 });
 
-async function logRows() {
-  const table = await screen.findByRole("table", { name: "Log entries" });
-  return within(table)
-    .getAllByRole("row")
+// One synchronous read of the table, so a waitFor around it can retry: an async
+// callback holds waitFor until it settles and spends its whole timeout on one try.
+function logRowsNow() {
+  const table = document.querySelector<HTMLTableElement>('table[aria-label="Log entries"]');
+  return Array.from(table?.rows ?? [])
     .slice(1)
-    .filter((r) => within(r).queryByRole("button", { name: /details$/ }));
+    .filter((r) => r.querySelector('button[aria-label$="details"]'));
+}
+
+async function logRows() {
+  return waitFor(() => {
+    const found = logRowsNow();
+    expect(found).not.toHaveLength(0);
+    return found;
+  });
 }
 
 function lastCell(row: HTMLElement): string | null {
   const cells = (row as HTMLTableRowElement).cells;
   return cells[cells.length - 1].textContent;
 }
+
+const messagesNow = () => logRowsNow().map(lastCell);
 
 const messages = async () => (await logRows()).map(lastCell);
 
@@ -159,7 +170,7 @@ describe("OpsLogsPage", () => {
     const [older] = listOpsLogs.mock.calls[1];
     expect(older.until).toBe(t1);
     expect(older.since).toBe(listOpsLogs.mock.calls[0][0].since);
-    await waitFor(async () => expect(await messages()).toHaveLength(4));
+    await waitFor(() => expect(messagesNow()).toHaveLength(4));
     expect((await messages())[3]).toBe("oldest line");
     expect(screen.getByText("Start of the range: nothing older in this window.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Load older entries" })).not.toBeInTheDocument();
@@ -178,7 +189,7 @@ describe("OpsLogsPage", () => {
     const [tail] = listOpsLogs.mock.calls[1];
     expect(tail.since).toBe(new Date(Date.parse(t3) - OPS_LOGS_TAIL_OVERLAP_MS).toISOString());
     expect(tail.until).toBeUndefined();
-    await waitFor(async () => expect((await messages())[0]).toBe("fresh line"));
+    await waitFor(() => expect(messagesNow()[0]).toBe("fresh line"));
     expect(await messages()).toHaveLength(4);
   });
 
