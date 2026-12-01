@@ -126,7 +126,7 @@ export function ScanRepoRow({
 
         {(ready || clones) && (
           <>
-            <ScanProgressList scan={ready ? scan : null} clone={clone} />
+            <ScanProgressList scan={ready ? scan : null} clone={clone} waiting={ready && outcome === "pending"} />
             {hint && <p className="text-caption text-muted-foreground">{t(hint)}</p>}
             {outcome === "succeeded" && model && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">

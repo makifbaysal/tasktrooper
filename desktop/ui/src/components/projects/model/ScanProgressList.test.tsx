@@ -4,10 +4,10 @@ import type { ProjectScan } from "@/api";
 import { type CloneProgress, ScanProgressList } from "@/components/projects/model/ScanProgressList";
 import { I18nProvider } from "@/hooks/useI18n";
 
-function renderScan(scan: ProjectScan | null, clone?: CloneProgress) {
+function renderScan(scan: ProjectScan | null, clone?: CloneProgress, waiting?: boolean) {
   return render(
     <I18nProvider>
-      <ScanProgressList scan={scan} clone={clone} />
+      <ScanProgressList scan={scan} clone={clone} waiting={waiting} />
     </I18nProvider>,
   );
 }
@@ -32,7 +32,7 @@ function makeScan(overrides: Partial<ProjectScan> = {}): ProjectScan {
 
 describe("ScanProgressList", () => {
   it("renders every stage in the fixed pipeline order", () => {
-    const { container } = renderScan(null, { state: "running" });
+    const { container } = renderScan(null, { state: "done" });
     const labels = Array.from(container.querySelectorAll("li")).map((li) => li.textContent);
     expect(labels).toEqual([
       "Clone", "Inventory", "Shape", "Components", "Stack", "Checks", "Links", "Deploy", "Code health", "Match",
@@ -40,7 +40,7 @@ describe("ScanProgressList", () => {
   });
 
   it("leaves the clone stage out of a scan that did not clone", () => {
-    const { container } = renderScan(makeScan());
+    const { container } = renderScan(makeScan({ status: "succeeded" }));
     const labels = Array.from(container.querySelectorAll("li")).map((li) => li.textContent);
     expect(labels[0]).toBe("Inventory");
   });
@@ -57,6 +57,30 @@ describe("ScanProgressList", () => {
     const failed = renderScan(null, { state: "failed", error: "repository not found" });
     expect(iconClass(failed.container, "Clone")).toContain("text-destructive");
     expect(screen.getByText("repository not found")).toBeInTheDocument();
+  });
+
+  it("believes the scan's own clone over the import call, which returns before it in the cloud", () => {
+    const scan = makeScan({ stage: "clone", events: [{ stage: "clone", done: false, at: "2026-01-01T00:00:01Z" }] });
+    const { container } = renderScan(scan, { state: "done" });
+    expect(iconClass(container, "Clone")).toContain("animate-spin");
+    expect(screen.getByText(/Copying the repository/)).toBeInTheDocument();
+  });
+
+  it("always shows something running while the scan is, also between two stages", () => {
+    const { container, unmount } = renderScan(
+      makeScan({ stage: "inventory", events: [{ stage: "inventory", done: true, summary: "12 files", at: "2026-01-01T00:00:01Z" }] }),
+    );
+    expect(iconClass(container, "Shape")).toContain("animate-spin");
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    unmount();
+    const queued = renderScan(makeScan({ status: "queued" }));
+    expect(iconClass(queued.container, "Inventory")).toContain("animate-spin");
+    queued.unmount();
+    const waiting = renderScan(null, { state: "done" }, true);
+    expect(iconClass(waiting.container, "Inventory")).toContain("animate-spin");
+    waiting.unmount();
+    renderScan(makeScan({ status: "succeeded" }));
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
   it("marks the stage a failed scan stopped on as failed, with the scan's error", () => {
