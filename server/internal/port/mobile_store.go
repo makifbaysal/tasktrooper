@@ -21,6 +21,9 @@ type StoreAppRef struct {
 	State      string `json:"state,omitempty"`
 }
 
+// ErrStoreReviewsForbidden: the store refuses this credential the app's reviews.
+var ErrStoreReviewsForbidden = errors.New("this credential may not read the app's reviews")
+
 type StoreCredentialStore interface {
 	Set(ctx context.Context, provider string, encrypted []byte) error
 	Get(ctx context.Context, provider string) ([]byte, time.Time, error)
@@ -76,6 +79,9 @@ type AppStoreClient interface {
 	ListApps(ctx context.Context) ([]StoreAppRef, error)
 	Tracks(ctx context.Context, appID string) (domain.StoreTracks, error)
 	PromoteChannel(ctx context.Context, appID, from, to string) error
+	// Reviews are the newest written reviews, newest first; more is true when
+	// older ones were left behind.
+	Reviews(ctx context.Context, appID string, limit int) (reviews []domain.StoreReview, more bool, err error)
 }
 
 type PlayTrackInfo struct {
@@ -98,4 +104,7 @@ type GooglePlayClient interface {
 	ResumeRollout(ctx context.Context, packageName, track string) error
 	ListApps(ctx context.Context) ([]StoreAppRef, error)
 	Tracks(ctx context.Context, packageName string) (domain.StoreTracks, error)
+	// Reviews are the production reviews Play still serves (the last week,
+	// with a comment); more is true when some were left behind.
+	Reviews(ctx context.Context, packageName string, limit int) (reviews []domain.StoreReview, more bool, err error)
 }

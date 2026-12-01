@@ -5,7 +5,7 @@ import "testing"
 // TestOpsToolDefinitionsCarryNoGoProse enforces the migration is actually
 // done — see board/no_go_prose_test.go (WP8a).
 func TestOpsToolDefinitionsCarryNoGoProse(t *testing.T) {
-	for _, ex := range NewExecutors(testKit()) {
+	for _, ex := range testExecutors() {
 		def := ex.Definition()
 		if def.Function.Description != "" {
 			t.Errorf("%s: Definition() still returns a Go-literal description: %q", ex.Name(), def.Function.Description)

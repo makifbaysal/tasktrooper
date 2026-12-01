@@ -2504,6 +2504,9 @@ func (e *engine) buildHandler(ctx context.Context, opts Options) *httpadapter.Ha
 			// success or failure. Unconditional — writing an audit row never
 			// depends on the cipher or a credential being present.
 			storeOpsSvc.SetAuditor(pgstore.NewOpsAuditStore(e.pgDB))
+			for _, tool := range opstools.NewStoreReviewExecutors(storeOpsSvc) {
+				e.reg.Register(tool)
+			}
 
 			// Engine probes are closures rather than port interfaces because they exist
 			// only to let the application ask an adapter a yes/no it must not

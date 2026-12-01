@@ -216,6 +216,11 @@ func (f *fakeSigningAssetStore) ListExpiring(_ context.Context, before time.Time
 type fakeASC struct {
 	mu sync.Mutex
 
+	ReviewsResult []domain.StoreReview
+	ReviewsMore   bool
+	ReviewsErr    error
+	ReviewsCalls  []string
+
 	ValidateAuthErr error
 
 	AppByBundleIDID    string
@@ -266,6 +271,13 @@ type fakeASC struct {
 }
 
 var _ port.AppStoreClient = (*fakeASC)(nil)
+
+func (f *fakeASC) Reviews(_ context.Context, appID string, _ int) ([]domain.StoreReview, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ReviewsCalls = append(f.ReviewsCalls, appID)
+	return f.ReviewsResult, f.ReviewsMore, f.ReviewsErr
+}
 
 func (f *fakeASC) ValidateAuth(context.Context) error {
 	f.mu.Lock()
@@ -365,6 +377,11 @@ func newFakeASCFactory(client *fakeASC, err error) func(domain.StoreCredential) 
 type fakePlay struct {
 	mu sync.Mutex
 
+	ReviewsResult []domain.StoreReview
+	ReviewsMore   bool
+	ReviewsErr    error
+	ReviewsCalls  []string
+
 	ValidateAuthErr error
 
 	AppExistsResult bool
@@ -417,6 +434,13 @@ type setRolloutFractionCall struct {
 }
 
 var _ port.GooglePlayClient = (*fakePlay)(nil)
+
+func (f *fakePlay) Reviews(_ context.Context, packageName string, _ int) ([]domain.StoreReview, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ReviewsCalls = append(f.ReviewsCalls, packageName)
+	return f.ReviewsResult, f.ReviewsMore, f.ReviewsErr
+}
 
 func (f *fakePlay) ValidateAuth(context.Context) error {
 	f.mu.Lock()

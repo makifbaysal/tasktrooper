@@ -753,6 +753,10 @@ func (s *stubPlayClient) Tracks(context.Context, string) (domain.StoreTracks, er
 	return domain.StoreTracks{}, nil
 }
 
+func (s *stubPlayClient) Reviews(context.Context, string, int) ([]domain.StoreReview, bool, error) {
+	return nil, false, nil
+}
+
 // newListingHandler wires a handler whose Google Play credential is saved and
 // whose client answers with play.
 func newListingHandler(t *testing.T, play *stubPlayClient) *Handler {
