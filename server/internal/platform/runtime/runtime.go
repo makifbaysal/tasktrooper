@@ -39,6 +39,7 @@ import (
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/llm"
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/local/appiumhub"
 	desktopadapter "github.com/makifbaysal/tasktrooper/server/internal/adapter/local/desktop"
+	figcraftcli "github.com/makifbaysal/tasktrooper/server/internal/adapter/local/figcraft"
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/local/ghrunner"
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/local/localdevice"
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/local/localtoolchain"
@@ -53,7 +54,6 @@ import (
 	browsertools "github.com/makifbaysal/tasktrooper/server/internal/adapter/tools/browser"
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/tools/clarification"
 	"github.com/makifbaysal/tasktrooper/server/internal/adapter/tools/code"
-	figcraftcli "github.com/makifbaysal/tasktrooper/server/internal/adapter/local/figcraft"
 	designfiletools "github.com/makifbaysal/tasktrooper/server/internal/adapter/tools/designfile"
 	designsystemtools "github.com/makifbaysal/tasktrooper/server/internal/adapter/tools/designsystem"
 	memorytools "github.com/makifbaysal/tasktrooper/server/internal/adapter/tools/memory"
@@ -563,6 +563,10 @@ func Run(ctx context.Context, opts Options) (*Server, error) {
 	}
 
 	app := fiber.New(fiber.Config{
+		// Off, c.Get and the rest return strings that point into the request's
+		// buffer, which the next request overwrites: an identity or an id that a
+		// handler hands to a goroutine turned into another request's bytes.
+		Immutable: true,
 		// Off, the router lowercases a path while c.Path() returns the raw one,
 		// so `/V1/settings` reached the settings handler while isPublicPath
 		// matched neither rule — an unauthenticated request onto a configuration
