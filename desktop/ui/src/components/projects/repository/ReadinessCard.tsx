@@ -1,8 +1,8 @@
-import { ChevronDown, ChevronUp, ListChecks } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CheckCircle2, ChevronDown, ChevronUp, ListChecks } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { api, type ReadinessStep, type ReadinessStepId } from "@/api";
+import { api, type ReadinessStatus, type ReadinessStep, type ReadinessStepId } from "@/api";
 import { ReadinessStepRow, type ReadinessRowAction } from "@/components/projects/repository/ReadinessStepRow";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,60 +20,69 @@ type RepositoryTabTarget = "deploy" | "findings" | "design";
 
 interface ReadinessCardProps {
   repositoryId: string;
-  /** Open the card even if the person left it folded: the page was reached right after an import. */
+  /** Open the steps even though they start folded: the page was reached right after an import. */
   expandOnArrival?: boolean;
   onOpenTab: (tab: RepositoryTabTarget) => void;
 }
 
-const FOLD_KEY = "tt.readiness.folded.";
+const OPEN_KEY = "tt.readiness.open.";
 
-function readFolded(repositoryId: string): boolean {
+function readOpen(repositoryId: string): boolean {
   try {
-    return window.localStorage.getItem(FOLD_KEY + repositoryId) === "1";
+    return window.localStorage.getItem(OPEN_KEY + repositoryId) === "1";
   } catch {
     return false;
   }
 }
 
-function writeFolded(repositoryId: string, folded: boolean): void {
+function writeOpen(repositoryId: string, open: boolean): void {
   try {
-    if (folded) window.localStorage.setItem(FOLD_KEY + repositoryId, "1");
-    else window.localStorage.removeItem(FOLD_KEY + repositoryId);
+    if (open) window.localStorage.setItem(OPEN_KEY + repositoryId, "1");
+    else window.localStorage.removeItem(OPEN_KEY + repositoryId);
   } catch {
     // The fold is a convenience; it never blocks the checklist.
   }
 }
 
+const NEEDS_PERSON: readonly ReadinessStatus[] = ["todo", "blocked", "unknown"];
+
 /**
- * "Get this project ready": what a freshly imported repository is missing,
- * in the order that makes sense, with a button for each step and one for all
- * of them. Statuses come from the server (derived from live data); the
- * developer-tools step is settled here from the desktop shell's report.
+ * The setup status of a repository: one line by default (how much is done,
+ * a bar, "Run all"), and on demand the steps behind it, split into what is
+ * already taken care of, what waits for the person, and what they skipped.
+ * Statuses come from the server (derived from live data); the developer-tools
+ * step is settled here from the desktop shell's report.
  */
 export function ReadinessCard({ repositoryId, expandOnArrival = false, onOpenTab }: ReadinessCardProps) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const headingId = useId();
   const { readiness, loading, reload, replace } = useRepositoryReadiness(repositoryId);
   const toolchain = useToolchain({ report: true });
-  const [folded, setFolded] = useState(() => !expandOnArrival && readFolded(repositoryId));
+  const [open, setOpen] = useState(() => expandOnArrival || readOpen(repositoryId));
   const [busy, setBusy] = useState<ReadinessStepId | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [runningAll, setRunningAll] = useState(false);
+
+  useEffect(() => {
+    if (expandOnArrival) writeOpen(repositoryId, true);
+  }, [expandOnArrival, repositoryId]);
 
   const resolved = useMemo(
     () => (readiness ? resolveReadiness(readiness, toolchain.report, toolchain.available) : null),
     [readiness, toolchain.report, toolchain.available],
   );
 
-  if (loading && !readiness) return <Skeleton className="h-24 w-full" />;
+  if (loading && !readiness) return <Skeleton className="h-12 w-full" />;
   if (!readiness || !resolved || resolved.steps.length === 0) return null;
 
   const total = resolved.total;
   const plan = readiness.run_all;
   const failed = (e: unknown) => toast.error(e instanceof Error ? e.message : t("readiness.actionFailed"));
-  const toggleFold = () => {
-    writeFolded(repositoryId, !folded);
-    setFolded(!folded);
+  const summary = t("readiness.summary", { done: resolved.done, total });
+  const toggleOpen = () => {
+    writeOpen(repositoryId, !open);
+    setOpen(!open);
   };
 
   const setDismissed = async (dismissed: boolean) => {
@@ -90,11 +99,17 @@ export function ReadinessCard({ repositoryId, expandOnArrival = false, onOpenTab
       <Card className="flex items-center justify-between gap-3 px-4 py-2.5">
         <div className="flex items-center gap-2 text-caption text-muted-foreground">
           <ListChecks className="h-4 w-4" aria-hidden />
-          <span>
-            {t("readiness.title")} · {t("readiness.progress", { done: resolved.done, total })}
-          </span>
+          <span>{resolved.complete ? t("readiness.complete") : summary}</span>
         </div>
-        <Button size="sm" variant="ghost" onClick={() => void setDismissed(false)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            writeOpen(repositoryId, true);
+            setOpen(true);
+            void setDismissed(false);
+          }}
+        >
           {t("readiness.show")}
         </Button>
       </Card>
@@ -177,7 +192,7 @@ export function ReadinessCard({ repositoryId, expandOnArrival = false, onOpenTab
       return t("readiness.waitingFor", { step: t(`readiness.steps.${step.reason.slice(6)}.title`) });
     }
     if (step.task && step.status === "running") return t("readiness.taskOpen", { key: step.task.key });
-    if (step.status === "skipped") return t("readiness.skippedNote");
+    if (step.status === "skipped") return "";
     const key = `readiness.detail.${step.id}.${step.reason || step.status}`;
     const text = t(key, {
       count: factNumber(step, "count"),
@@ -195,72 +210,94 @@ export function ReadinessCard({ repositoryId, expandOnArrival = false, onOpenTab
     return text === key ? "" : text;
   };
 
-  const canSkip = (step: ReadinessStep) => step.status === "todo" || step.status === "blocked" || step.status === "unknown";
+  const rowFor = (step: ReadinessStep) => {
+    const needsPerson = NEEDS_PERSON.includes(step.status);
+    return (
+      <ReadinessStepRow
+        key={step.id}
+        status={step.status}
+        title={t(`readiness.steps.${step.id}.title`)}
+        why={needsPerson ? t(`readiness.steps.${step.id}.why`) : undefined}
+        detail={detailFor(step)}
+        action={actionFor(step)}
+        taskLink={
+          step.task
+            ? {
+                label: t("readiness.viewTask", { key: step.task.key }),
+                onClick: () => navigate(`/board?task=${encodeURIComponent(step.task!.id)}`),
+              }
+            : undefined
+        }
+        onSkip={needsPerson ? () => void setSkipped(step, true) : undefined}
+        onUnskip={step.status === "skipped" ? () => void setSkipped(step, false) : undefined}
+      />
+    );
+  };
+
+  const groups = [
+    { id: "needsYou", steps: resolved.steps.filter((s) => NEEDS_PERSON.includes(s.status)) },
+    { id: "auto", steps: resolved.steps.filter((s) => s.status === "done" || s.status === "running") },
+    { id: "skipped", steps: resolved.steps.filter((s) => s.status === "skipped") },
+  ].filter((group) => group.steps.length > 0);
 
   return (
-    <Card className="p-4" data-testid="readiness-card">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 font-semibold">
-            <ListChecks className="h-4 w-4 text-primary" aria-hidden />
-            {t("readiness.title")}
-          </h2>
-          <p className="text-caption text-muted-foreground">
-            {resolved.complete
-              ? t("readiness.complete")
-              : `${t("readiness.progress", { done: resolved.done, total })}${
-                  resolved.skipped > 0 ? ` · ${t("readiness.skippedCount", { count: resolved.skipped })}` : ""
-                }`}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {!resolved.complete && plan.tasks + plan.runs > 0 && (
-            <Button size="sm" onClick={() => setConfirmAll(true)} disabled={runningAll}>
-              {t("readiness.runAll")}
-            </Button>
+    <Card className="px-4 py-2.5" data-testid="readiness-card">
+      <div className="flex flex-wrap items-center gap-3">
+        {resolved.complete ? (
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden />
+        ) : (
+          <ListChecks className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+        )}
+        <h2 className="text-body font-medium">
+          {resolved.complete ? t("readiness.complete") : summary}
+          {resolved.skipped > 0 && (
+            <span className="font-normal text-muted-foreground"> · {t("readiness.skippedCount", { count: resolved.skipped })}</span>
           )}
-          <Button size="sm" variant="ghost" onClick={() => void setDismissed(true)}>
-            {t("readiness.hide")}
-          </Button>
-          <Button size="icon" variant="ghost" onClick={toggleFold} aria-label={folded ? t("readiness.expand") : t("readiness.collapse")} aria-expanded={!folded}>
-            {folded ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
-          </Button>
+        </h2>
+        <div className="min-w-24 flex-1">
+          {!resolved.complete && (
+            <Progress className="h-1.5" value={((resolved.done + resolved.skipped) / total) * 100} label={summary} />
+          )}
         </div>
+        {!resolved.complete && plan.tasks + plan.runs > 0 && (
+          <Button size="sm" onClick={() => setConfirmAll(true)} disabled={runningAll}>
+            {t("readiness.runAll")}
+          </Button>
+        )}
+        <Button
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8"
+          onClick={toggleOpen}
+          aria-label={open ? t("readiness.collapse") : t("readiness.expand")}
+          aria-expanded={open}
+        >
+          {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        </Button>
       </div>
-      <Progress
-        className="mt-3"
-        value={((resolved.done + resolved.skipped) / total) * 100}
-        tone={resolved.complete ? "success" : "default"}
-        label={t("readiness.progress", { done: resolved.done, total })}
-      />
 
-      {!folded && (
-        <>
-          <p className="mt-3 text-caption text-muted-foreground">{t("readiness.intro")}</p>
-          <ol className="mt-1 divide-y divide-border">
-            {resolved.steps.map((step, index) => (
-              <ReadinessStepRow
-                key={step.id}
-                number={index + 1}
-                status={step.status}
-                title={t(`readiness.steps.${step.id}.title`)}
-                why={t(`readiness.steps.${step.id}.why`)}
-                detail={detailFor(step)}
-                action={actionFor(step)}
-                taskLink={
-                  step.task
-                    ? {
-                        label: t("readiness.viewTask", { key: step.task.key }),
-                        onClick: () => navigate(`/board?task=${encodeURIComponent(step.task!.id)}`),
-                      }
-                    : undefined
-                }
-                onSkip={canSkip(step) ? () => void setSkipped(step, true) : undefined}
-                onUnskip={step.status === "skipped" ? () => void setSkipped(step, false) : undefined}
-              />
-            ))}
-          </ol>
-        </>
+      {open && (
+        <div className="mt-2 space-y-3 border-t border-border pt-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p className="min-w-0 flex-1 text-caption text-muted-foreground">{t("readiness.intro")}</p>
+            <Button size="sm" variant="ghost" onClick={() => void setDismissed(true)}>
+              {t("readiness.hide")}
+            </Button>
+          </div>
+          {groups.map((group) => (
+            <section key={group.id}>
+              <h3 id={`${headingId}-${group.id}`} className="text-micro font-medium uppercase tracking-wide text-muted-foreground">
+                {t(`readiness.groups.${group.id}`)}
+              </h3>
+              <ul
+                aria-labelledby={`${headingId}-${group.id}`}
+                className={group.id === "needsYou" ? "divide-y divide-border" : undefined}
+              >
+                {group.steps.map(rowFor)}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
 
       <ConfirmDialog

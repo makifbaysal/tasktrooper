@@ -19,7 +19,7 @@ export interface FolderImportRecipe {
 
 export type ImportRecipe = GitHubImportRecipe | FolderImportRecipe;
 
-/** How far a ready repository's scan got by the time the Scan step was left.
+/** How far a ready repository's scan got by the time the setup screen was left.
  * `not_started` and `slow` are client-side give-ups (no scan appeared / it ran
  * past the cap); the server keeps whatever it was doing. */
 export type ScanOutcome = "pending" | "succeeded" | "failed" | "not_started" | "slow";
@@ -54,10 +54,4 @@ export type SourceMode = "folder" | "github" | "new";
 
 export type NewRepositoryInput = Omit<NewRepositoryRequest, "project_ids">;
 
-export interface DoneStats {
-  components: number;
-  checks: number;
-  requiredChecks: number;
-  links: number;
-  reviewAnswered: number;
-}
+export type FlowStep = "choose" | "setup" | "ready" | "created";

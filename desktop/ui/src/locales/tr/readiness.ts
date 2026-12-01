@@ -1,15 +1,14 @@
 // Turkish dictionary for the repository setup checklist. Must mirror
 // en/readiness.ts keys exactly.
 export const readiness = {
-  title: "Bu projeyi hazırla",
-  intro: "Ajanların bu projede iyi çalışabilmesi için eksik olanlar, mantıklı sırayla. İhtiyacın olmayanı atlayabilirsin.",
-  progress: "{total} adımın {done}'i tamam",
+  intro: "Bunların çoğu senin için yapıldı. Yalnızca “Sana kalanlar” altındaki adımlar bir karar bekliyor; ihtiyacın olmayanı atlayabilirsin.",
+  summary: "Kurulum: {total} adımın {done}'i tamam",
   skippedCount: "{count} atlandı",
-  complete: "Bu proje hazır.",
-  show: "Kontrol listesini göster",
-  hide: "Gizle",
-  expand: "Kontrol listesini aç",
-  collapse: "Kontrol listesini kapat",
+  complete: "Kurulum tamam",
+  show: "Kurulumu göster",
+  hide: "Kurulumu gizle",
+  expand: "Kurulum adımlarını göster",
+  collapse: "Kurulum adımlarını gizle",
   skip: "Atla",
   unskip: "Atlamayı geri al",
   doIt: "Yap",
@@ -17,7 +16,6 @@ export const readiness = {
   install: "Kur",
   viewTask: "{key} görevine git",
   taskOpen: "{key} görevi sürüyor.",
-  skippedNote: "Atlandı.",
   waitingFor: "Bekleniyor: {step}.",
   started: "Başlatıldı.",
   taskOpened: "{key} görevi panoda açıldı.",
@@ -29,6 +27,11 @@ export const readiness = {
   runAllRuns: "{count} işlem görevsiz, hemen başlayacak.",
   runAllCost: "Her görev ajanlarının zamanını kullanır.",
   runAllConfirm: "Hepsini çalıştır",
+  groups: {
+    auto: "Tamamlanan ve süren",
+    needsYou: "Sana kalanlar",
+    skipped: "Atlananlar",
+  },
   status: {
     done: "Tamam",
     todo: "Yapılacak",

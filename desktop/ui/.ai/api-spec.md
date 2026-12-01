@@ -1596,7 +1596,7 @@ connect-an-agent guidance. A build and a study are asynchronous: the pages poll 
 
 ## Repository setup checklist
 
-`api.getRepositoryReadiness(id)` → the checklist the repository page's "Get this project ready" card shows
+`api.getRepositoryReadiness(id)` → the checklist behind the setup line (`ReadinessCard`) on the repository page's Overview tab
 (`components/projects/repository/ReadinessCard`); `api.runReadinessStep(id, step, approve)`,
 `api.runReadinessAll(id, approveTasks)`, `api.setReadinessStepSkipped(id, step, skipped)` and
 `api.setReadinessDismissed(id, dismissed)` act on it. Contract and statuses: `server/.ai/api-spec.md`

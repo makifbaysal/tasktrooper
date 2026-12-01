@@ -10,6 +10,8 @@ export const repositoryPage = {
     designSystem: "Designsystem",
     findings: "Befunde",
     settings: "Einstellungen",
+    more: "Mehr",
+    moreActive: "Mehr: {tab}",
   },
   header: {
     componentCount: "{count} Komponenten",
@@ -39,11 +41,9 @@ export const repositoryPage = {
     migrate: "Migration",
   },
   overview: {
-    statComponents: "Komponenten",
-    statRequiredChecks: "Erforderliche Checks",
-    statConfirmedLinks: "Bestätigte Verknüpfungen",
-    statReview: "Review nötig",
-    needsReview: "Benötigt Ihr Review",
+    reviewTitle: "{count} Vermutungen zum Prüfen (optional)",
+    reviewHint: "Die erkannten Werte gelten bereits. Ändere nur, was falsch ist.",
+    summary: "{checks} Checks ({required} erforderlich) · {links} Verbindungen",
     componentsTitle: "Komponenten",
     checksCount: "{count} Checks",
   },

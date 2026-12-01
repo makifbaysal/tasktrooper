@@ -1,15 +1,14 @@
 // Spanish dictionary for the repository setup checklist. Must mirror
 // en/readiness.ts keys exactly.
 export const readiness = {
-  title: "Deja este proyecto listo",
-  intro: "Lo que le falta al proyecto para que los agentes trabajen bien en él, en un orden con sentido. Omite lo que no necesites.",
-  progress: "{done} de {total} hechos",
+  intro: "La mayor parte ya está hecha por ti. Solo los pasos de «Te toca a ti» esperan una decisión; omite los que no necesites.",
+  summary: "Configuración: {done} de {total} hechos",
   skippedCount: "{count} omitidos",
-  complete: "Este proyecto está listo.",
-  show: "Mostrar la lista",
-  hide: "Ocultar",
-  expand: "Desplegar la lista",
-  collapse: "Plegar la lista",
+  complete: "Configuración completa",
+  show: "Mostrar la configuración",
+  hide: "Ocultar la configuración",
+  expand: "Mostrar los pasos de configuración",
+  collapse: "Ocultar los pasos de configuración",
   skip: "Omitir",
   unskip: "Deshacer omitir",
   doIt: "Hacerlo",
@@ -17,7 +16,6 @@ export const readiness = {
   install: "Instalar",
   viewTask: "Ver {key}",
   taskOpen: "La tarea {key} está en curso.",
-  skippedNote: "Omitido.",
   waitingFor: "Espera a: {step}.",
   started: "Iniciado.",
   taskOpened: "Tarea {key} abierta en el tablero.",
@@ -29,6 +27,11 @@ export const readiness = {
   runAllRuns: "{count} empezarán de inmediato, sin tarea.",
   runAllCost: "Cada tarea usa el tiempo de tus agentes.",
   runAllConfirm: "Ejecutar todo",
+  groups: {
+    auto: "Hecho o en curso",
+    needsYou: "Te toca a ti",
+    skipped: "Omitidos",
+  },
   status: {
     done: "Hecho",
     todo: "Pendiente",

@@ -17,19 +17,19 @@ interface ScanRepoRowProps {
   repo: PendingRepo;
   onRetry: (localId: string) => void;
   /** Reports how far this row's scan got; anything but `pending` is settled,
-   * and the Scan step's Continue button is a function of every row's outcome. */
+   * and the setup screen leaves once every row is settled. */
   onOutcomeChange: (localId: string, outcome: ScanOutcome) => void;
   noScanTimeoutMs?: number;
   scanCapMs?: number;
 }
 
 const OUTCOME_HINT: Partial<Record<ScanOutcome, string>> = {
-  failed: "addRepository.scan.scanFailed",
-  not_started: "addRepository.scan.scanNotStarted",
-  slow: "addRepository.scan.scanSlow",
+  failed: "addRepository.setup.scanFailed",
+  not_started: "addRepository.setup.scanNotStarted",
+  slow: "addRepository.setup.scanSlow",
 };
 
-/** One row of the Scan step: the shared ScanProgressList (a GitHub import's
+/** One row of the setup screen: the shared ScanProgressList (a GitHub import's
  * clone shown as its first stage, driven by the import call), then a summary
  * of what components were found. */
 export function ScanRepoRow({
@@ -104,7 +104,7 @@ export function ScanRepoRow({
           {repo.status === "importing" && !clones && (
             <span className="flex items-center gap-2 text-caption text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-              {t("addRepository.scan.cloning")}
+              {t("addRepository.setup.cloning")}
             </span>
           )}
         </div>
@@ -114,12 +114,12 @@ export function ScanRepoRow({
             <div className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />
               <div className="flex flex-col">
-                <span className="text-body font-medium text-destructive">{t("addRepository.scan.failedTitle")}</span>
+                <span className="text-body font-medium text-destructive">{t("addRepository.setup.failedTitle")}</span>
                 {repo.error && !clones && <span className="text-caption text-destructive/90">{repo.error}</span>}
               </div>
             </div>
             <Button size="sm" variant="outline" onClick={() => onRetry(repo.localId)}>
-              {t("addRepository.scan.retry")}
+              {t("addRepository.setup.retry")}
             </Button>
           </div>
         )}
@@ -131,7 +131,7 @@ export function ScanRepoRow({
             {outcome === "succeeded" && model && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 <span className="text-caption text-muted-foreground">
-                  {t("addRepository.scan.componentsFound", { count: model.components.filter((c) => c.status === "active").length })}
+                  {t("addRepository.setup.componentsFound", { count: model.components.filter((c) => c.status === "active").length })}
                 </span>
                 {activeRoles.map((role, i) => (
                   <RoleBadge key={`${role}-${i}`} role={role} />

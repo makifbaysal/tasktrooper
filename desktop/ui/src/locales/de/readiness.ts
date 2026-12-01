@@ -1,15 +1,14 @@
 // German dictionary for the repository setup checklist. Must mirror
 // en/readiness.ts keys exactly.
 export const readiness = {
-  title: "Projekt startklar machen",
-  intro: "Was diesem Projekt fehlt, damit Agenten gut damit arbeiten können, in sinnvoller Reihenfolge. Überspringe, was du nicht brauchst.",
-  progress: "{done} von {total} erledigt",
+  intro: "Das meiste ist bereits für dich erledigt. Nur die Schritte unter „Braucht dich“ warten auf eine Entscheidung; überspringe, was du nicht brauchst.",
+  summary: "Einrichtung: {done} von {total} erledigt",
   skippedCount: "{count} übersprungen",
-  complete: "Dieses Projekt ist startklar.",
-  show: "Checkliste anzeigen",
-  hide: "Ausblenden",
-  expand: "Checkliste aufklappen",
-  collapse: "Checkliste einklappen",
+  complete: "Einrichtung abgeschlossen",
+  show: "Einrichtung anzeigen",
+  hide: "Einrichtung ausblenden",
+  expand: "Einrichtungsschritte anzeigen",
+  collapse: "Einrichtungsschritte ausblenden",
   skip: "Überspringen",
   unskip: "Überspringen rückgängig",
   doIt: "Ausführen",
@@ -17,7 +16,6 @@ export const readiness = {
   install: "Installieren",
   viewTask: "{key} ansehen",
   taskOpen: "Aufgabe {key} läuft.",
-  skippedNote: "Übersprungen.",
   waitingFor: "Wartet auf: {step}.",
   started: "Gestartet.",
   taskOpened: "Aufgabe {key} auf dem Board angelegt.",
@@ -29,6 +27,11 @@ export const readiness = {
   runAllRuns: "{count} starten sofort, ohne Aufgabe.",
   runAllCost: "Jede Aufgabe beansprucht die Zeit deiner Agenten.",
   runAllConfirm: "Alle ausführen",
+  groups: {
+    auto: "Erledigt oder in Arbeit",
+    needsYou: "Braucht dich",
+    skipped: "Übersprungen",
+  },
   status: {
     done: "Erledigt",
     todo: "Offen",
