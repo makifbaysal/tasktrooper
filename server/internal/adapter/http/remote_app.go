@@ -125,6 +125,7 @@ func (h *Handler) remotePort() int {
 
 func (h *Handler) newRemoteApp(forward fasthttp.RequestHandler) *fiber.App {
 	app := fiber.New(fiber.Config{
+		Immutable:             true,
 		CaseSensitive:         true,
 		StrictRouting:         true,
 		DisableStartupMessage: true,
