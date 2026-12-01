@@ -1,8 +1,8 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DesignSystemVersion, InitiativeProject, ProjectScan, RepositoryDesignSystemView, RepositoryModel } from "@/api";
+import type { ComponentFinding, DesignSystemVersion, InitiativeProject, ProjectScan, RepositoryDesignSystemView, RepositoryModel } from "@/api";
 import { I18nProvider } from "@/hooks/useI18n";
 import { RepositoryPage } from "@/pages/RepositoryPage";
 
@@ -190,6 +190,13 @@ function renderPage(initialTab: string, search = "") {
   );
 }
 
+// A person's click focuses the trigger first. Without that, jsdom reports the
+// menu taking focus as the window losing it, which closes the menu again.
+function openMenu(trigger: HTMLElement) {
+  trigger.focus();
+  fireEvent.pointerDown(trigger, { button: 0 });
+}
+
 describe("RepositoryPage", () => {
   beforeEach(() => {
     getRepositoryModel.mockReset().mockResolvedValue(model);
@@ -201,32 +208,39 @@ describe("RepositoryPage", () => {
     window.localStorage.clear();
   });
 
-  it("shows the setup checklist above the tabs, open when the page is reached right after an import", async () => {
-    window.localStorage.setItem("tt.readiness.folded.repo-1", "1");
+  it("opens the setup steps on the overview when the page is reached right after an import", async () => {
     renderPage("overview", "&setup=1");
 
-    expect(await screen.findByText("Get this project ready")).toBeInTheDocument();
-    expect(await screen.findByText("Missing: README.")).toBeInTheDocument();
+    const overview = await screen.findByRole("tabpanel", { name: /^Overview/ });
+    expect(await within(overview).findByText("Setup: 1 of 2 done")).toBeInTheDocument();
+    expect(within(overview).getByText("Missing: README.")).toBeInTheDocument();
     expect(getRepositoryReadiness).toHaveBeenCalledWith("repo-1");
   });
 
-  it("keeps the checklist folded on a later visit when the person folded it", async () => {
-    window.localStorage.setItem("tt.readiness.folded.repo-1", "1");
+  it("shows setup as one folded line on a later visit", async () => {
     renderPage("overview");
 
-    expect(await screen.findByText("Get this project ready")).toBeInTheDocument();
+    expect(await screen.findByText("Setup: 1 of 2 done")).toBeInTheDocument();
     expect(screen.queryByText("Missing: README.")).not.toBeInTheDocument();
   });
 
-  it("renders every tab and shows the tab selected by ?tab=", async () => {
+  it("keeps the setup line off the other tabs", async () => {
+    renderPage("components");
+
+    await waitFor(() => expect(screen.getByText("Identity")).toBeInTheDocument());
+    expect(screen.queryByTestId("readiness-card")).not.toBeInTheDocument();
+    expect(getRepositoryReadiness).not.toHaveBeenCalled();
+  });
+
+  it("shows four primary tabs and the one selected by ?tab=", async () => {
     renderPage("components");
 
     // The Components tab defaults to the first component and shows its detail.
     await waitFor(() => expect(screen.getByText("Identity")).toBeInTheDocument());
 
-    for (const label of ["Overview", "Components", "Checks", "Links", "Deploy", "Settings"]) {
-      expect(screen.getByRole("tab", { name: new RegExp(label) })).toBeInTheDocument();
-    }
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Overview", "Components", "Deploy & Runtime", "Settings"]);
+    expect(screen.getByRole("tab", { name: "Components" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "More" })).not.toHaveAttribute("aria-current");
   });
 
   it("falls back to the overview tab for a stale ?tab=knowledge URL", async () => {
@@ -240,10 +254,71 @@ describe("RepositoryPage", () => {
     renderPage("components");
     await waitFor(() => expect(screen.getByText("Identity")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("tab", { name: /^Links/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
 
-    await waitFor(() => expect(screen.getByText("Outgoing · 0")).toBeInTheDocument());
+    expect(await screen.findByRole("tabpanel", { name: "Settings" })).toBeInTheDocument();
     expect(screen.queryByText("Identity")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Checks", "Checks"],
+    ["Links", "Links"],
+    ["Findings", "Findings"],
+    ["Design System", "Design System"],
+  ])("reaches the %s tab through the More menu", async (item, panel) => {
+    renderPage("components");
+    await waitFor(() => expect(screen.getByText("Identity")).toBeInTheDocument());
+
+    openMenu(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+
+    expect(await screen.findByRole("tabpanel", { name: panel })).toBeInTheDocument();
+    expect(screen.queryByText("Identity")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `More: ${item}` })).toHaveAttribute("aria-current", "page");
+    const primary = within(screen.getAllByRole("tablist")[0]).getAllByRole("tab");
+    expect(primary).toHaveLength(4);
+    for (const tab of primary) expect(tab).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("renders Findings from a ?tab=findings deep link with the More trigger marked active", async () => {
+    renderPage("findings");
+
+    expect(await screen.findByRole("tabpanel", { name: "Findings" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More: Findings" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("tab", { name: /^Overview/ })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("tab", { name: "Components" })).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("badges only what asks for action: the review count on Overview, open findings on More", async () => {
+    const finding = (id: string, severity: ComponentFinding["severity"]): ComponentFinding => ({
+      id,
+      repository_id: "repo-1",
+      rule: `rule-${id}`,
+      category: "security",
+      severity,
+      occurrences: 1,
+      evidence: [],
+      status: "open",
+      created_at: "2024-01-01T00:00:00Z",
+      updated_at: "2024-01-01T00:00:00Z",
+    });
+    getRepositoryModel.mockResolvedValue({
+      ...model,
+      review: [{ kind: "role", entity_id: "comp-web", repository_id: "repo-1", component_id: "comp-web", confidence: "medium" }],
+      findings: [finding("f1", "high"), finding("f2", "low")],
+    });
+    renderPage("components");
+    await waitFor(() => expect(screen.getByText("Identity")).toBeInTheDocument());
+
+    expect(screen.getByRole("tab", { name: /^Overview/ })).toHaveTextContent("Overview1");
+    expect(screen.getByRole("tab", { name: "Components" })).toHaveTextContent(/^Components$/);
+
+    const more = screen.getByRole("button", { name: /^More/ });
+    expect(more).toHaveTextContent("More2");
+    openMenu(more);
+    expect(await screen.findByRole("menuitem", { name: /^Findings/ })).toHaveTextContent("Findings2");
+    expect(screen.getByRole("menuitem", { name: /^Links/ })).toHaveTextContent(/^Links$/);
+    expect(screen.getByRole("menuitem", { name: /^Checks/ })).toHaveTextContent(/^Checks$/);
   });
 
   it("asks for a base project while it is ambiguous and saves the choice", async () => {

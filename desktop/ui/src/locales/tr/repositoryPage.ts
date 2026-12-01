@@ -13,6 +13,8 @@ export const repositoryPage: RepositoryPageDict = {
     designSystem: "Tasarım Sistemi",
     findings: "Bulgular",
     settings: "Ayarlar",
+    more: "Diğer",
+    moreActive: "Diğer: {tab}",
   },
   header: {
     componentCount: "{count} bileşen",
@@ -42,11 +44,9 @@ export const repositoryPage: RepositoryPageDict = {
     migrate: "taşıma",
   },
   overview: {
-    statComponents: "Bileşen",
-    statRequiredChecks: "Zorunlu kontrol",
-    statConfirmedLinks: "Onaylı bağlantı",
-    statReview: "İnceleme bekliyor",
-    needsReview: "İncelemen gerekenler",
+    reviewTitle: "Kontrol edilecek {count} tahmin (isteğe bağlı)",
+    reviewHint: "Tespit edilen değerler zaten kullanılıyor. Yalnızca yanlış olanı değiştir.",
+    summary: "{checks} kontrol ({required} zorunlu) · {links} bağlantı",
     componentsTitle: "Bileşenler",
     checksCount: "{count} kontrol",
   },

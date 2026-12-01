@@ -10,7 +10,7 @@ import { DeployRuntimeTab } from "@/components/projects/repository/deploy/Deploy
 import { FindingsTab } from "@/components/projects/repository/findings/FindingsTab";
 import { LinksTab } from "@/components/projects/repository/LinksTab";
 import { OverviewTab } from "@/components/projects/repository/OverviewTab";
-import { ReadinessCard } from "@/components/projects/repository/ReadinessCard";
+import { RepositoryMoreTabs, type MoreTabItem } from "@/components/projects/repository/RepositoryMoreTabs";
 import { RepositoryHeader } from "@/components/projects/repository/RepositoryHeader";
 import { SettingsTab } from "@/components/projects/repository/SettingsTab";
 import { PageContent } from "@/components/layout/PageContent";
@@ -26,6 +26,8 @@ import { reviewCount } from "@/lib/project-model";
 
 const TABS = ["overview", "components", "checks", "links", "findings", "deploy", "design", "settings"] as const;
 type RepositoryTab = (typeof TABS)[number];
+const MORE_TABS = ["checks", "links", "findings", "design"] as const satisfies readonly RepositoryTab[];
+type MoreTab = (typeof MORE_TABS)[number];
 
 function tabFromParam(raw: string | null): RepositoryTab {
   return (TABS as readonly string[]).includes(raw ?? "") ? (raw as RepositoryTab) : "overview";
@@ -37,7 +39,7 @@ export function RepositoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { model, loading, error, reload } = useRepositoryModel(repositoryId);
 
-  const [arrivedFromImport] = useState(() => searchParams.get("setup") === "1");
+  const [arrivedFromImport, setArrivedFromImport] = useState(() => searchParams.get("setup") === "1");
   useEffect(() => {
     if (!searchParams.has("setup")) return;
     setSearchParams(
@@ -52,6 +54,9 @@ export function RepositoryPage() {
   }, []);
 
   const tab = tabFromParam(searchParams.get("tab"));
+  useEffect(() => {
+    if (tab !== "overview") setArrivedFromImport(false);
+  }, [tab]);
   const selectedComponentParam = searchParams.get("component");
 
   const setTab = (next: string) =>
@@ -164,10 +169,23 @@ export function RepositoryPage() {
     );
   }
 
-  const activeComponentCount = model.components.filter((c) => c.status === "active").length;
-  const activeCheckCount = model.checks.filter((c) => c.status === "active").length;
   const review = reviewCount(model.review);
-  const openFindingCount = openFindings(model.findings ?? []).length;
+  const findings = model.findings ?? [];
+  const openFindingCount = openFindings(findings).length;
+  const findingsBadge =
+    openFindingCount > 0 ? <Badge variant={hasHighOpen(findings) ? "destructive" : "secondary"}>{openFindingCount}</Badge> : undefined;
+  const moreLabels: Record<MoreTab, string> = {
+    checks: t("repositoryPage.tabs.checks"),
+    links: t("repositoryPage.tabs.links"),
+    findings: t("repositoryPage.tabs.findings"),
+    design: t("repositoryPage.tabs.designSystem"),
+  };
+  const moreItems: MoreTabItem<MoreTab>[] = MORE_TABS.map((value) => ({
+    value,
+    label: moreLabels[value],
+    badge: value === "findings" ? findingsBadge : undefined,
+  }));
+  const onMoreTab = (MORE_TABS as readonly string[]).includes(tab);
 
   return (
     <PageContent className="space-y-4">
@@ -182,58 +200,33 @@ export function RepositoryPage() {
         onGitRestored={reload}
       />
 
-      <ReadinessCard
-        key={model.repository.id}
-        repositoryId={model.repository.id}
-        expandOnArrival={arrivedFromImport}
-        onOpenTab={setTab}
-      />
-
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="overview">
-            {t("repositoryPage.tabs.overview")}
-            {review > 0 && (
-              <Badge variant="warning" className="ml-1.5">
-                {review}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="components">
-            {t("repositoryPage.tabs.components")}
-            <Badge variant="secondary" className="ml-1.5">
-              {activeComponentCount}
-            </Badge>
-          </TabsTrigger>
-          <TabsTrigger value="checks">
-            {t("repositoryPage.tabs.checks")}
-            <Badge variant="secondary" className="ml-1.5">
-              {activeCheckCount}
-            </Badge>
-          </TabsTrigger>
-          <TabsTrigger value="links">
-            {t("repositoryPage.tabs.links")}
-            {review > 0 && (
-              <Badge variant="warning" className="ml-1.5">
-                {review}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="findings">
-            {t("repositoryPage.tabs.findings")}
-            {openFindingCount > 0 && (
-              <Badge variant={hasHighOpen(model.findings ?? []) ? "destructive" : "secondary"} className="ml-1.5">
-                {openFindingCount}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="deploy">{t("repositoryPage.tabs.deployRuntime")}</TabsTrigger>
-          <TabsTrigger value="design">{t("repositoryPage.tabs.designSystem")}</TabsTrigger>
-          <TabsTrigger value="settings">{t("repositoryPage.tabs.settings")}</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-end gap-1 border-b border-border">
+          <TabsList className="border-b-0">
+            {/* No tab is selected while a "More" tab is open, so the first one keeps the row reachable by keyboard. */}
+            <TabsTrigger value="overview" {...(onMoreTab ? { tabIndex: 0 } : {})}>
+              {t("repositoryPage.tabs.overview")}
+              {review > 0 && (
+                <Badge variant="warning" className="ml-1.5">
+                  {review}
+                </Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="components">{t("repositoryPage.tabs.components")}</TabsTrigger>
+            <TabsTrigger value="deploy">{t("repositoryPage.tabs.deployRuntime")}</TabsTrigger>
+            <TabsTrigger value="settings">{t("repositoryPage.tabs.settings")}</TabsTrigger>
+          </TabsList>
+          <RepositoryMoreTabs items={moreItems} active={tab} onSelect={setTab} badge={findingsBadge} />
+        </div>
 
         <TabsContent value="overview">
-          <OverviewTab model={model} onReload={reload} onOpenComponent={openComponent} />
+          <OverviewTab
+            model={model}
+            onReload={reload}
+            onOpenComponent={openComponent}
+            onOpenTab={setTab}
+            expandSetupOnArrival={arrivedFromImport}
+          />
         </TabsContent>
         <TabsContent value="components">
           <ComponentsTab
@@ -245,13 +238,13 @@ export function RepositoryPage() {
             onOpenFindings={openComponentFindings}
           />
         </TabsContent>
-        <TabsContent value="checks">
+        <TabsContent value="checks" aria-label={moreLabels.checks}>
           <ChecksTab model={model} selectedComponentId={selectedComponentParam} onSelectComponent={setSelectedComponentId} onReload={reload} />
         </TabsContent>
-        <TabsContent value="links">
+        <TabsContent value="links" aria-label={moreLabels.links}>
           <LinksTab model={model} selectedComponentId={selectedComponentParam} onSelectComponent={setSelectedComponentId} onReload={reload} />
         </TabsContent>
-        <TabsContent value="findings">
+        <TabsContent value="findings" aria-label={moreLabels.findings}>
           <FindingsTab
             model={model}
             repositoryId={model.repository.id}
@@ -269,7 +262,7 @@ export function RepositoryPage() {
             onReload={reload}
           />
         </TabsContent>
-        <TabsContent value="design">
+        <TabsContent value="design" aria-label={moreLabels.design}>
           <RepositoryDesignSystemTab repositoryId={model.repository.id} />
         </TabsContent>
         <TabsContent value="settings">

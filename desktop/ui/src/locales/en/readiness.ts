@@ -1,17 +1,16 @@
-// English dictionary for the repository setup checklist ("Get this project
-// ready") on the repository page. Step ids and the detail reasons match
+// English dictionary for the repository setup checklist (the setup line on
+// the repository page's Overview tab). Step ids and the detail reasons match
 // server readiness (domain.ReadinessStepID and each step's `reason`); every
 // other language mirrors these keys exactly.
 export const readiness = {
-  title: "Get this project ready",
-  intro: "What this project is missing before agents can work on it well, in the order that makes sense. Skip anything you do not need.",
-  progress: "{done} of {total} done",
+  intro: "Most of this is done for you. Only the steps under “Needs you” wait for a decision; skip any you do not need.",
+  summary: "Setup: {done} of {total} done",
   skippedCount: "{count} skipped",
-  complete: "This project is ready.",
-  show: "Show checklist",
-  hide: "Hide",
-  expand: "Expand checklist",
-  collapse: "Collapse checklist",
+  complete: "Setup complete",
+  show: "Show setup",
+  hide: "Hide setup",
+  expand: "Show setup steps",
+  collapse: "Hide setup steps",
   skip: "Skip",
   unskip: "Undo skip",
   doIt: "Do it",
@@ -19,7 +18,6 @@ export const readiness = {
   install: "Install",
   viewTask: "View {key}",
   taskOpen: "Task {key} is in progress.",
-  skippedNote: "Skipped.",
   waitingFor: "Waiting for: {step}.",
   started: "Started.",
   taskOpened: "Task {key} opened on the board.",
@@ -31,6 +29,11 @@ export const readiness = {
   runAllRuns: "{count} will start right away, without a task.",
   runAllCost: "Each task uses your agents' time.",
   runAllConfirm: "Run all",
+  groups: {
+    auto: "Done or in progress",
+    needsYou: "Needs you",
+    skipped: "Skipped",
+  },
   status: {
     done: "Done",
     todo: "To do",

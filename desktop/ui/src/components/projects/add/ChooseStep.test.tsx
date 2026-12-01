@@ -28,32 +28,37 @@ vi.mock("@/api", async () => {
 });
 
 import { repoNameError, sanitizeRepoName } from "@/components/projects/add/NewRepositoryForm";
-import { githubFullName, SourceStep } from "@/components/projects/add/SourceStep";
+import { ChooseStep, githubFullName } from "@/components/projects/add/ChooseStep";
+import { deriveProjectChoice, folderBasename } from "@/components/projects/add/projectChoice";
 import { I18nProvider } from "@/hooks/useI18n";
 
 const FOLDER_PLACEHOLDER = "/path/to/project";
 
-type OnScan = ComponentProps<typeof SourceStep>["onScan"];
-type OnCreate = ComponentProps<typeof SourceStep>["onCreate"];
+type OnImport = ComponentProps<typeof ChooseStep>["onImport"];
+type OnCreate = ComponentProps<typeof ChooseStep>["onCreate"];
 
 function renderStep(props: { onCreate?: Mock<OnCreate>; initialProjectId?: string } = {}) {
-  const onScan = vi.fn<OnScan>().mockResolvedValue(undefined);
+  const onImport = vi.fn<OnImport>().mockResolvedValue(undefined);
   const onCreate = props.onCreate ?? vi.fn<OnCreate>().mockResolvedValue(undefined);
   render(
     <I18nProvider>
       <MemoryRouter>
-        <SourceStep initialProjectId={props.initialProjectId} onScan={onScan} onCreate={onCreate} />
+        <ChooseStep initialProjectId={props.initialProjectId} onImport={onImport} onCreate={onCreate} />
       </MemoryRouter>
     </I18nProvider>,
   );
-  return { onScan, onCreate };
+  return { onImport, onCreate };
 }
 
 function pickMode(name: RegExp) {
   fireEvent.click(screen.getByRole("radio", { name }));
 }
 
-describe("SourceStep mode picker", () => {
+function typeFolder(path: string) {
+  fireEvent.change(screen.getByPlaceholderText(FOLDER_PLACEHOLDER), { target: { value: path } });
+}
+
+describe("ChooseStep mode picker", () => {
   beforeEach(() => {
     listInitiativeProjects.mockReset().mockResolvedValue({ projects: [{ id: "p1", name: "Acme Shop" }] });
     listRepositories.mockReset().mockResolvedValue({ repositories: [] });
@@ -62,15 +67,21 @@ describe("SourceStep mode picker", () => {
     githubOwnerRepos.mockReset().mockResolvedValue({ repos: [] });
   });
 
-  it("shows no source details until a mode is picked, then only that mode's", async () => {
+  it("leads with the three sources and asks nothing about the project", async () => {
     renderStep();
     await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
 
     expect(screen.getAllByRole("radio")).toHaveLength(3);
+    expect(screen.queryByText("Which project?")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Project:/)).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(FOLDER_PLACEHOLDER)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Repository name")).not.toBeInTheDocument();
-    expect(screen.queryByText("GitHub isn't connected")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Import|Create/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Add|Create)$/ })).not.toBeInTheDocument();
+  });
+
+  it("shows only the picked mode's details", async () => {
+    renderStep();
+    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
 
     pickMode(/Choose a folder/);
     expect(screen.getByRole("radio", { name: /Choose a folder/ })).toHaveAttribute("aria-checked", "true");
@@ -90,46 +101,151 @@ describe("SourceStep mode picker", () => {
   });
 
   it("labels the primary button by mode", async () => {
-    renderStep({ initialProjectId: "p1" });
-    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
-
-    pickMode(/Choose a folder/);
-    expect(screen.getByRole("button", { name: "Import" })).toBeInTheDocument();
-    pickMode(/Create a new repository/);
-    expect(screen.getByRole("button", { name: "Create" })).toBeInTheDocument();
-  });
-
-  it("keeps Import disabled with no project chosen, even once a folder is filled in", async () => {
     renderStep();
     await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
 
     pickMode(/Choose a folder/);
-    fireEvent.change(screen.getByPlaceholderText(FOLDER_PLACEHOLDER), { target: { value: "/Users/me/code/acme" } });
-    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
-  });
-
-  it("keeps Import disabled for a new project until it has a name, then imports the folder", async () => {
-    const { onScan } = renderStep();
-    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
-
-    fireEvent.click(screen.getByRole("tab", { name: "New project" }));
-    pickMode(/Choose a folder/);
-    fireEvent.change(screen.getByPlaceholderText(FOLDER_PLACEHOLDER), { target: { value: "/Users/me/code/acme" } });
-
-    const importButton = screen.getByRole("button", { name: "Import" });
-    expect(importButton).toBeDisabled();
-
-    fireEvent.change(screen.getByPlaceholderText("e.g. Acme Shop"), { target: { value: "Acme Shop" } });
-    expect(importButton).toBeEnabled();
-
-    fireEvent.click(importButton);
-    await waitFor(() =>
-      expect(onScan).toHaveBeenCalledWith({ mode: "new", name: "Acme Shop" }, { github: null, folderPath: "/Users/me/code/acme" }),
-    );
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    pickMode(/Create a new repository/);
+    expect(screen.getByRole("button", { name: "Create" })).toBeInTheDocument();
   });
 });
 
-describe("SourceStep new repository", () => {
+describe("ChooseStep project", () => {
+  beforeEach(() => {
+    listInitiativeProjects.mockReset().mockResolvedValue({ projects: [{ id: "p1", name: "Acme Shop" }] });
+    listRepositories.mockReset().mockResolvedValue({ repositories: [] });
+    githubStatus.mockReset().mockResolvedValue({ connected: false });
+    githubOwners.mockReset().mockResolvedValue({ owners: [] });
+    githubOwnerRepos.mockReset().mockResolvedValue({ repos: [] });
+  });
+
+  it("names a new project after the folder", async () => {
+    const { onImport } = renderStep();
+    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
+    pickMode(/Choose a folder/);
+    typeFolder("/Users/me/code/Storefront/");
+
+    expect(await screen.findByText("Storefront")).toBeInTheDocument();
+    expect(screen.getByText("(new)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(onImport).toHaveBeenCalledWith(
+        { mode: "new", name: "Storefront" },
+        { github: null, folderPath: "/Users/me/code/Storefront/" },
+      ),
+    );
+  });
+
+  it("uses the existing project of the same name instead of making a duplicate", async () => {
+    const { onImport } = renderStep();
+    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
+    pickMode(/Choose a folder/);
+    typeFolder("/Users/me/code/acme shop");
+
+    expect(await screen.findByText("Acme Shop")).toBeInTheDocument();
+    expect(screen.queryByText("(new)")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
+    expect(onImport.mock.calls[0][0]).toEqual({ mode: "existing", projectId: "p1", projectName: "Acme Shop" });
+  });
+
+  it("keeps the project the page was opened for", async () => {
+    const { onImport } = renderStep({ initialProjectId: "p1" });
+    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
+    pickMode(/Choose a folder/);
+    typeFolder("/Users/me/code/storefront");
+
+    expect(await screen.findByText("Acme Shop")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
+    expect(onImport.mock.calls[0][0]).toEqual({ mode: "existing", projectId: "p1", projectName: "Acme Shop" });
+  });
+
+  it("lets a changed project win over what the source would derive later", async () => {
+    const { onImport } = renderStep();
+    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
+    pickMode(/Choose a folder/);
+    typeFolder("/Users/me/code/storefront");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    const name = screen.getByLabelText("Project name");
+    expect(name).toHaveValue("storefront");
+    fireEvent.change(name, { target: { value: " My Product " } });
+
+    typeFolder("/Users/me/code/acme shop");
+    expect(screen.getByLabelText("Project name")).toHaveValue(" My Product ");
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
+    expect(onImport.mock.calls[0][0]).toEqual({ mode: "new", name: "My Product" });
+  });
+
+  it("refuses an emptied project name", async () => {
+    renderStep();
+    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
+    pickMode(/Choose a folder/);
+    typeFolder("/Users/me/code/storefront");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "  " } });
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+  });
+
+  it("names the project after the first GitHub repository selected", async () => {
+    githubStatus.mockResolvedValue({ connected: true });
+    githubOwners.mockResolvedValue({ owners: [{ login: "acme", type: "org" }] });
+    githubOwnerRepos.mockResolvedValue({
+      repos: [
+        { name: "infra", full_name: "acme/infra", clone_url: "https://example.com/acme/infra.git", private: false },
+        { name: "platform", full_name: "acme/platform", clone_url: "https://example.com/acme/platform.git", private: false },
+      ],
+    });
+    const { onImport } = renderStep();
+    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
+    pickMode(/Choose from GitHub/);
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: /platform/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /infra/ }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add (2)" }));
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
+    expect(onImport.mock.calls[0][0]).toEqual({ mode: "new", name: "platform" });
+    expect(onImport.mock.calls[0][1].github?.repos.map((r) => r.name)).toEqual(["platform", "infra"]);
+  });
+
+  it("names the project after a new repository", async () => {
+    const { onCreate } = renderStep();
+    await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
+    pickMode(/Create a new repository/);
+    fireEvent.change(screen.getByLabelText("Repository name"), { target: { value: "Acme Web" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect(onCreate.mock.calls[0][0]).toEqual({ mode: "new", name: "acme-web" });
+  });
+});
+
+describe("deriveProjectChoice", () => {
+  const projects = [{ id: "p1", name: "Acme Shop", description: "", created_at: "", updated_at: "" }];
+
+  it("reads a folder's last segment on either kind of path", () => {
+    expect(folderBasename(" /Users/me/code/acme/ ")).toBe("acme");
+    expect(folderBasename("C:\\code\\Acme Shop\\")).toBe("Acme Shop");
+    expect(folderBasename("")).toBe("");
+  });
+
+  it("prefers the preset, then an existing name, then a new project", () => {
+    expect(deriveProjectChoice("anything", projects, "p1")).toEqual({ mode: "existing", projectId: "p1", projectName: "Acme Shop" });
+    expect(deriveProjectChoice("ACME SHOP", projects)).toEqual({ mode: "existing", projectId: "p1", projectName: "Acme Shop" });
+    expect(deriveProjectChoice(" Storefront ", projects)).toEqual({ mode: "new", name: "Storefront" });
+    expect(deriveProjectChoice("  ", projects)).toBeNull();
+  });
+});
+
+describe("ChooseStep new repository", () => {
   beforeEach(() => {
     listInitiativeProjects.mockReset().mockResolvedValue({ projects: [{ id: "p1", name: "Acme Shop" }] });
     listRepositories.mockReset().mockResolvedValue({ repositories: [] });
@@ -164,7 +280,7 @@ describe("SourceStep new repository", () => {
   });
 
   it("submits exactly what the form says", async () => {
-    const { onCreate, onScan } = renderStep({ initialProjectId: "p1" });
+    const { onCreate, onImport } = renderStep({ initialProjectId: "p1" });
     await waitFor(() => expect(githubOwners).toHaveBeenCalled());
     await waitFor(() => expect(listInitiativeProjects).toHaveBeenCalled());
     pickMode(/Create a new repository/);
@@ -191,7 +307,7 @@ describe("SourceStep new repository", () => {
         docs: ["coding_standards", "test_standards", "local_run"],
       },
     );
-    expect(onScan).not.toHaveBeenCalled();
+    expect(onImport).not.toHaveBeenCalled();
   });
 
   it("shows a failed create inline and retries it", async () => {

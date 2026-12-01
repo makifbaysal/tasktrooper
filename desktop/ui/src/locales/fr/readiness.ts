@@ -1,15 +1,14 @@
 // French dictionary for the repository setup checklist. Must mirror
 // en/readiness.ts keys exactly.
 export const readiness = {
-  title: "Préparer ce projet",
-  intro: "Ce qui manque à ce projet pour que les agents y travaillent bien, dans un ordre logique. Ignorez ce dont vous n'avez pas besoin.",
-  progress: "{done} sur {total} terminées",
+  intro: "L'essentiel est déjà fait pour vous. Seules les étapes sous « À vous de jouer » attendent une décision ; ignorez celles dont vous n'avez pas besoin.",
+  summary: "Configuration : {done} sur {total} terminées",
   skippedCount: "{count} ignorées",
-  complete: "Ce projet est prêt.",
-  show: "Afficher la liste",
-  hide: "Masquer",
-  expand: "Déplier la liste",
-  collapse: "Replier la liste",
+  complete: "Configuration terminée",
+  show: "Afficher la configuration",
+  hide: "Masquer la configuration",
+  expand: "Afficher les étapes de configuration",
+  collapse: "Masquer les étapes de configuration",
   skip: "Ignorer",
   unskip: "Annuler l'abandon",
   doIt: "Lancer",
@@ -17,7 +16,6 @@ export const readiness = {
   install: "Installer",
   viewTask: "Voir {key}",
   taskOpen: "La tâche {key} est en cours.",
-  skippedNote: "Ignorée.",
   waitingFor: "En attente de : {step}.",
   started: "Lancé.",
   taskOpened: "Tâche {key} ouverte sur le tableau.",
@@ -29,6 +27,11 @@ export const readiness = {
   runAllRuns: "{count} démarreront tout de suite, sans tâche.",
   runAllCost: "Chaque tâche utilise le temps de vos agents.",
   runAllConfirm: "Tout lancer",
+  groups: {
+    auto: "Terminées ou en cours",
+    needsYou: "À vous de jouer",
+    skipped: "Ignorées",
+  },
   status: {
     done: "Terminée",
     todo: "À faire",

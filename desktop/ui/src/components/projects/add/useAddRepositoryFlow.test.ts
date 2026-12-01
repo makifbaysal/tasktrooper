@@ -26,7 +26,7 @@ vi.mock("@/api", async () => {
 });
 
 import type { NewRepositoryInput } from "@/components/projects/add/flow-types";
-import { DONE_STEP, useAddRepositoryFlow } from "@/components/projects/add/useAddRepositoryFlow";
+import { useAddRepositoryFlow } from "@/components/projects/add/useAddRepositoryFlow";
 
 const newRepoInput: NewRepositoryInput = {
   name: "acme-web",
@@ -59,7 +59,7 @@ describe("useAddRepositoryFlow", () => {
     const { result } = renderHook(() => useAddRepositoryFlow());
 
     await act(async () => {
-      await result.current.startScan(
+      await result.current.startImport(
         { mode: "existing", projectId: "proj-1", projectName: "Acme" },
         {
           github: {
@@ -93,7 +93,7 @@ describe("useAddRepositoryFlow", () => {
     }
     expect(createInitiativeProject).not.toHaveBeenCalled();
 
-    expect(result.current.state.step).toBe(1);
+    expect(result.current.state.step).toBe("setup");
     expect(result.current.state.repos.map((r) => r.label)).toEqual(["platform", "infra"]);
     await waitFor(() => expect(result.current.state.repos.every((r) => r.status === "ready")).toBe(true));
     expect(result.current.state.repos.map((r) => r.repositoryId)).toEqual(["repo-1", "repo-2"]);
@@ -106,13 +106,14 @@ describe("useAddRepositoryFlow", () => {
     const { result } = renderHook(() => useAddRepositoryFlow());
 
     await act(async () => {
-      await result.current.startScan({ mode: "new", name: "Acme Shop" }, { github: null, folderPath: "/Users/me/code/acme" });
+      await result.current.startImport({ mode: "new", name: "Acme Shop" }, { github: null, folderPath: "/Users/me/code/acme" });
     });
 
     expect(createInitiativeProject).toHaveBeenCalledWith({ name: "Acme Shop" });
     await waitFor(() => expect(openRepository).toHaveBeenCalledWith("/Users/me/code/acme", undefined, ["new-proj"]));
     expect(result.current.state.projectId).toBe("new-proj");
     expect(result.current.state.projectName).toBe("Acme Shop");
+    expect(result.current.state.repos.map((r) => r.label)).toEqual(["acme"]);
   });
 
   it("retries only the failed repo, reusing its original recipe", async () => {
@@ -121,7 +122,7 @@ describe("useAddRepositoryFlow", () => {
     const { result } = renderHook(() => useAddRepositoryFlow());
 
     await act(async () => {
-      await result.current.startScan(
+      await result.current.startImport(
         { mode: "existing", projectId: "proj-1", projectName: "Acme" },
         { github: null, folderPath: "/Users/me/code/acme" },
       );
@@ -140,12 +141,12 @@ describe("useAddRepositoryFlow", () => {
     expect(createRepository).not.toHaveBeenCalled();
   });
 
-  it("carries each row's scan outcome into Review", async () => {
+  it("carries each row's scan outcome onto the ready screen", async () => {
     openRepository.mockResolvedValue({ id: "repo-folder" });
     const { result } = renderHook(() => useAddRepositoryFlow());
 
     await act(async () => {
-      await result.current.startScan(
+      await result.current.startImport(
         { mode: "existing", projectId: "proj-1", projectName: "Acme" },
         { github: null, folderPath: "/Users/me/code/acme" },
       );
@@ -153,14 +154,14 @@ describe("useAddRepositoryFlow", () => {
     const localId = result.current.state.repos[0].localId;
 
     act(() => {
-      result.current.continueToReview({ [localId]: "failed" });
+      result.current.showReady({ [localId]: "failed" });
     });
 
-    expect(result.current.state.step).toBe(2);
+    expect(result.current.state.step).toBe("ready");
     expect(result.current.state.repos[0].scanOutcome).toBe("failed");
   });
 
-  it("creates a new repository with the exact body and skips Scan and Review", async () => {
+  it("creates a new repository with the exact body and skips setup", async () => {
     createNewRepository.mockResolvedValue(createdResult);
     const { result } = renderHook(() => useAddRepositoryFlow());
 
@@ -172,7 +173,7 @@ describe("useAddRepositoryFlow", () => {
     expect(createNewRepository).toHaveBeenCalledWith({ ...newRepoInput, project_ids: ["proj-1"] });
     expect(createRepository).not.toHaveBeenCalled();
     expect(openRepository).not.toHaveBeenCalled();
-    expect(result.current.state.step).toBe(DONE_STEP);
+    expect(result.current.state.step).toBe("created");
     expect(result.current.state.created).toEqual(createdResult);
     expect(result.current.state.repos).toEqual([]);
     expect(result.current.state.projectId).toBe("proj-1");
@@ -188,7 +189,7 @@ describe("useAddRepositoryFlow", () => {
         "directory already exists",
       );
     });
-    expect(result.current.state.step).toBe(0);
+    expect(result.current.state.step).toBe("choose");
 
     await act(async () => {
       await result.current.createNewRepository({ mode: "new", name: "Acme Shop" }, newRepoInput);
@@ -196,6 +197,6 @@ describe("useAddRepositoryFlow", () => {
 
     expect(createInitiativeProject).toHaveBeenCalledTimes(1);
     expect(createNewRepository).toHaveBeenNthCalledWith(2, { ...newRepoInput, project_ids: ["new-proj"] });
-    expect(result.current.state.step).toBe(DONE_STEP);
+    expect(result.current.state.step).toBe("created");
   });
 });

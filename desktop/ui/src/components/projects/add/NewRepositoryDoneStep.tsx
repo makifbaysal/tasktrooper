@@ -11,7 +11,7 @@ interface NewRepositoryDoneStepProps {
   projectName: string;
 }
 
-/** The Done step for a repository created from scratch: no scan ran, so
+/** The last screen for a repository created from scratch: no scan ran, so
  * instead of stats it points at the bootstrap task that sets the repo up. */
 export function NewRepositoryDoneStep({ result, projectId, projectName }: NewRepositoryDoneStepProps) {
   const { t } = useI18n();

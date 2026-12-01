@@ -1,15 +1,14 @@
 // Chinese dictionary for the repository setup checklist. Must mirror
 // en/readiness.ts keys exactly.
 export const readiness = {
-  title: "让这个项目就绪",
-  intro: "智能体要在这个项目里顺利工作还缺什么，按合理的顺序列出。不需要的可以跳过。",
-  progress: "已完成 {done} / {total}",
+  intro: "其中大部分已为你完成。只有“需要你处理”下的步骤在等你决定；不需要的可以跳过。",
+  summary: "设置：已完成 {done} / {total}",
   skippedCount: "已跳过 {count} 项",
-  complete: "这个项目已就绪。",
-  show: "显示清单",
-  hide: "隐藏",
-  expand: "展开清单",
-  collapse: "收起清单",
+  complete: "设置已完成",
+  show: "显示设置",
+  hide: "隐藏设置",
+  expand: "显示设置步骤",
+  collapse: "隐藏设置步骤",
   skip: "跳过",
   unskip: "撤销跳过",
   doIt: "执行",
@@ -17,7 +16,6 @@ export const readiness = {
   install: "安装",
   viewTask: "查看 {key}",
   taskOpen: "任务 {key} 进行中。",
-  skippedNote: "已跳过。",
   waitingFor: "等待：{step}。",
   started: "已开始。",
   taskOpened: "任务 {key} 已在看板上创建。",
@@ -29,6 +27,11 @@ export const readiness = {
   runAllRuns: "{count} 项会立即开始，不创建任务。",
   runAllCost: "每个任务都会占用你的智能体的时间。",
   runAllConfirm: "全部执行",
+  groups: {
+    auto: "已完成或进行中",
+    needsYou: "需要你处理",
+    skipped: "已跳过",
+  },
   status: {
     done: "已完成",
     todo: "待办",

@@ -10,6 +10,8 @@ export const repositoryPage = {
     designSystem: "设计系统",
     findings: "发现",
     settings: "设置",
+    more: "更多",
+    moreActive: "更多：{tab}",
   },
   header: {
     componentCount: "{count} 个组件",
@@ -39,11 +41,9 @@ export const repositoryPage = {
     migrate: "迁移",
   },
   overview: {
-    statComponents: "组件",
-    statRequiredChecks: "必需检查",
-    statConfirmedLinks: "已确认关联",
-    statReview: "待审查",
-    needsReview: "需要你审查",
+    reviewTitle: "{count} 项推测待核对（可选）",
+    reviewHint: "检测到的值已经生效，只需修改不正确的。",
+    summary: "{checks} 项检查（{required} 项必需）· {links} 个连接",
     componentsTitle: "组件",
     checksCount: "{count} 项检查",
   },

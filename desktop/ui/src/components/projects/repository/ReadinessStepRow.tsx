@@ -13,10 +13,10 @@ export interface ReadinessRowAction {
 }
 
 interface ReadinessStepRowProps {
-  number: number;
   status: ReadinessStatus;
   title: string;
-  why: string;
+  /** Shown only on a step that waits for the person; a settled step is one line. */
+  why?: string;
   detail?: string;
   action?: ReadinessRowAction;
   taskLink?: ReadinessRowAction;
@@ -24,47 +24,55 @@ interface ReadinessStepRowProps {
   onUnskip?: () => void;
 }
 
-function StatusGlyph({ status }: { status: ReadinessStatus }) {
+function StatusGlyph({ status, className }: { status: ReadinessStatus; className: string }) {
   const { t } = useI18n();
   const label = t(`readiness.status.${status}`);
   const common = { "aria-label": label, role: "img" } as const;
   switch (status) {
     case "done":
-      return <CheckCircle2 className="h-5 w-5 text-success" {...common} />;
+      return <CheckCircle2 className={cn(className, "text-success")} {...common} />;
     case "running":
       return (
         <span {...common}>
-          <Spinner size="md" className="h-5 w-5 text-primary" />
+          <Spinner size="md" className={cn(className, "text-primary")} />
         </span>
       );
     case "blocked":
-      return <Lock className="h-5 w-5 text-muted-foreground" {...common} />;
+      return <Lock className={cn(className, "text-muted-foreground")} {...common} />;
     case "skipped":
-      return <MinusCircle className="h-5 w-5 text-muted-foreground" {...common} />;
+      return <MinusCircle className={cn(className, "text-muted-foreground")} {...common} />;
     case "unknown":
-      return <CircleHelp className="h-5 w-5 text-muted-foreground" {...common} />;
+      return <CircleHelp className={cn(className, "text-muted-foreground")} {...common} />;
     default:
-      return <Circle className="h-5 w-5 text-foreground" {...common} />;
+      return <Circle className={cn(className, "text-foreground")} {...common} />;
   }
 }
 
-/** One line of the setup checklist: glyph, what and why, what it found, and what the person can do. */
-export function ReadinessStepRow({ number, status, title, why, detail, action, taskLink, onSkip, onUnskip }: ReadinessStepRowProps) {
+/**
+ * One step of the setup checklist. With `why` it is a step that waits for the
+ * person: what, why, what was found, and what they can do. Without it, one
+ * quiet line for a step that is done, under way or skipped.
+ */
+export function ReadinessStepRow({ status, title, why, detail, action, taskLink, onSkip, onUnskip }: ReadinessStepRowProps) {
   const { t } = useI18n();
-  const muted = status === "done" || status === "skipped";
+  const compact = why === undefined;
   return (
-    <li className="flex items-start gap-3 py-3" data-status={status}>
-      <div className="mt-0.5 shrink-0">
-        <StatusGlyph status={status} />
+    <li className={cn("flex gap-3", compact ? "items-center py-1.5" : "items-start py-3")} data-status={status}>
+      <div className={cn("shrink-0", !compact && "mt-0.5")}>
+        <StatusGlyph status={status} className={compact ? "h-4 w-4" : "h-5 w-5"} />
       </div>
-      <div className="min-w-0 flex-1">
-        <p className={cn("text-body font-medium", muted && "text-muted-foreground")}>
-          <span className="mr-1.5 tabular-nums text-muted-foreground">{number}.</span>
-          {title}
+      {compact ? (
+        <p className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
+          <span className={cn(status === "running" && "font-medium text-foreground")}>{title}</span>
+          {detail && <span> · {detail}</span>}
         </p>
-        <p className="text-caption text-muted-foreground">{why}</p>
-        {detail && <p className="mt-0.5 text-caption text-foreground">{detail}</p>}
-      </div>
+      ) : (
+        <div className="min-w-0 flex-1">
+          <p className="text-body font-medium">{title}</p>
+          <p className="text-caption text-muted-foreground">{why}</p>
+          {detail && <p className="mt-0.5 text-caption text-foreground">{detail}</p>}
+        </div>
+      )}
       <div className="flex shrink-0 items-center gap-1.5">
         {taskLink && (
           <Button size="sm" variant="outline" onClick={taskLink.onClick}>

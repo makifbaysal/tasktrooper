@@ -15,7 +15,7 @@ const MODES: { mode: SourceMode; icon: LucideIcon; key: string }[] = [
   { mode: "new", icon: FolderPlus, key: "New" },
 ];
 
-/** The Source step's three exclusive ways in, as large radio cards. They stay
+/** The choose screen's three exclusive ways in, as large radio cards. They stay
  * on screen after a pick so switching is one click, with the pick highlighted. */
 export function SourceModePicker({ value, onChange, disabled }: SourceModePickerProps) {
   const { t } = useI18n();

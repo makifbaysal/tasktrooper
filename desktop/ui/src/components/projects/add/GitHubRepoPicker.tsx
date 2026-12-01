@@ -26,7 +26,7 @@ interface GitHubRepoPickerProps {
 
 /** The owner select + searchable, scrollable checkbox list for the "From
  * GitHub" source card. Purely presentational: the owner's repo list and the
- * selection set both live in the caller (SourceStep), which also needs the
+ * selection set both live in the caller (ChooseStep), which also needs the
  * fetched repos to resolve each selection's clone_url at submit time. */
 export function GitHubRepoPicker({
   owners,

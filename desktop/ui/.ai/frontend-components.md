@@ -135,16 +135,16 @@ pipeline-config endpoints — that model is `RepositoryModel`
 |---|---|
 | `pages/ProjectsPage.tsx` | The hub: a Cards/Map segmented toggle (`?view=map`) over either every project as a `hub/ProjectCard` + an unassigned-repositories card + filters, or `map/WorkspaceMapView`; "Add repository" / "New project" either way. |
 | `pages/ProjectPage.tsx` | One project, tabbed (`?tab=`): Architecture (`map/ProjectArchitectureMap`, the default the moment the project has a repository), Repositories table, cross-project Review queue, Design System (`?tab=design`, `designsystem/ProjectDesignSystemTab`), Settings. |
-| `pages/RepositoryPage.tsx` | One repository, tabbed (`?tab=`): overview, components, checks, links, deploy, design (`designsystem/RepositoryDesignSystemTab`), settings. |
-| `pages/AddRepositoryPage.tsx` | The `/projects/new` wizard, driven by `add/useAddRepositoryFlow`: Source → Scan → Review → Done for a folder/GitHub import, Source → Done for a new repository (nothing to scan yet; the stepper shows only those two). |
+| `pages/RepositoryPage.tsx` | One repository, tabbed (`?tab=`, eight values: overview, components, checks, links, findings, deploy, design (`designsystem/RepositoryDesignSystemTab`), settings). The tab row shows four — Overview, Components, Deploy & Runtime, Settings — and `repository/RepositoryMoreTabs` (a `DropdownMenu` behind a tab-styled ghost `Button`, outside the `tablist`) holds Checks, Links, Findings and Design System; on one of those the trigger reads "More: <tab>" with `aria-current="page"`, no primary tab is selected, the first one keeps `tabIndex=0`, and the panel is named by `aria-label`. Badges only where something asks for action: the review count on Overview, open findings (destructive when one is high) on the Findings item and on the More trigger. `repository/OverviewTab` leads with the conclusion: `ReadinessCard`, then the scan's review items as one folded `Accordion` item ("N guesses to check (optional)", `ReviewList` mounted only while open), then one summary sentence and the component grid — no stat tiles. |
+| `pages/AddRepositoryPage.tsx` | The `/projects/new` flow, driven by `add/useAddRepositoryFlow`, one screen at a time and no stepper: choose → setting up → ready for a folder/GitHub import, choose → created for a new repository (nothing to scan yet). |
 | `hooks/useProjectsOverview.ts` | `GET /v1/projects/overview` for the hub; cached (`CACHE_PROJECTS_OVERVIEW`), paints last snapshot on a failed refresh. |
 | `hooks/useProjectOverview.ts` | `GET /v1/projects/:id/overview` for `ProjectPage`; same per-id cache-then-refresh contract as `useRepositoryModel`. |
 | `hooks/useProjectMap.ts` | `GET /v1/projects/:id/map` for the Architecture tab; same per-id cache-then-refresh contract, loaded only once that tab mounts. |
 | `hooks/useWorkspaceMap.ts` | `GET /v1/projects/map` for the hub's Map view; loaded only once that view is selected. |
 | `hooks/useRepositoryModel.ts` | `GET /v1/repositories/:id/model` for `RepositoryPage`; per-id cached snapshot. |
 | `hooks/useDesignSystem.ts` | `useProjectDesignSystem` / `useRepositoryDesignSystem`: the Design System tabs' views + generate (+ base-project choice), same per-id cache-then-refresh contract, re-polled every 10s while the opened design task is still open. |
-| `projects/repository/ReadinessCard` (+ `ReadinessStepRow`, `hooks/useRepositoryReadiness`, pure `lib/readiness.ts`) | "Get this project ready", above the repository page's tabs: the server's setup checklist (`GET /v1/repositories/:id/readiness`) as an ordered list with a status glyph, why, what was found and Do it / Open / Install / Skip / View task per step, a progress bar, "Run all in order" (a confirm dialog states how many tasks it will open and sends that number back as the approval) and Hide (a one-line row brings it back). The `toolchain` step arrives `unknown` and is settled in the app from the desktop shell's toolchain report. Polls every 4 s only while a step is running. `add/DoneStep` and `add/NewRepositoryDoneStep` open the repository with `?setup=1`, which unfolds the card once (the fold is `tt.readiness.folded.<id>` in localStorage). |
-| `hooks/useScanProgress.ts` | Polls a repository's latest scan until it finishes; used by the add-repository flow's `add/ScanStep` and `RepositoryPage`'s scan banner. |
+| `projects/repository/ReadinessCard` (+ `ReadinessStepRow`, `hooks/useRepositoryReadiness`, pure `lib/readiness.ts`) | The setup line at the top of the repository page's Overview tab, from the server's checklist (`GET /v1/repositories/:id/readiness`). Folded by default to one row: "Setup: N of M done", a progress bar, "Run all in order" (a confirm dialog states how many tasks it will open and sends that number back as the approval) and a chevron; when everything is done or skipped it reads "Setup complete" with no bar. Open, the steps are three labelled lists: "Done or in progress" and "Skipped" as one-line `ReadinessStepRow`s (no `why`; View task / Undo skip only), and "Needs you" (todo, blocked, unknown) with why, what was found and Do it / Open / Install / Skip. "Hide setup" (in the open card) leaves a quieter one-line row that brings it back, open. The `toolchain` step arrives `unknown` and is settled in the app from the desktop shell's toolchain report. Polls every 4 s only while a step is running. `add/ReadyStep` and `add/NewRepositoryDoneStep` open the repository with `?setup=1`, which opens the steps (`expandOnArrival`) and keeps them open until the person folds them; the fold is `tt.readiness.open.<id>` = "1" in localStorage, absent = folded. |
+| `hooks/useScanProgress.ts` | Polls a repository's latest scan until it finishes; used by the add-repository flow's `add/ScanRepoRow` and `RepositoryPage`'s scan banner. |
 
 `components/projects/hub/`: `ProjectCard`, `ProjectFilters` (role + search, kept in
 the URL query), `ProjectRepositoriesTable`, `ProjectReviewTab`, `ProjectSettingsTab`,
@@ -155,7 +155,7 @@ env label, health dot, error-count badge — read straight off
 `RepositorySummary.environments`; used by both `RepositoryOverviewRow` and
 `ProjectRepositoriesTable`, one call per component).
 
-`components/projects/repository/`: `RepositoryHeader`, `OverviewTab`, `ComponentsTab`
+`components/projects/repository/`: `RepositoryHeader`, `RepositoryMoreTabs`, `OverviewTab`, `ComponentsTab`
 (+ `ComponentRail`, `AddComponentDialog`, `ComponentPickerDialog`,
 `RepositoryReviewSettings` — the repo-wide `require_human_review` toggle and the
 no-CI-workflows setup notice, rendered at the top of the tab), `ChecksTab`
@@ -213,39 +213,64 @@ badge; a refresh button, polling every 15s while any is queued/building; nothing
 In the human UAT box, `board/TaskPreviewActions` puts an "Open preview" button per ready preview beside
 `LocalPreviewPanel`'s "Run locally" (its `actions` slot); both read `hooks/useTaskPreviews`.
 
-`components/projects/add/`: `SourceStep`, `SourceModePicker`, `NewRepositoryForm`,
-`ScanStep` (+ `ScanRepoRow`), `ReviewStep` (+ `RepoReviewCard`), `DoneStep`,
-`NewRepositoryDoneStep`, `GitHubRepoPicker`, and the pure `useAddRepositoryFlow`
-state machine the page drives.
+`components/projects/add/`: `ChooseStep` (+ `SourceModePicker`, `GitHubRepoPicker`,
+`NewRepositoryForm`, `ProjectChoiceLine`), `SetupStep` (+ `ScanRepoRow`), `ReadyStep`
+(+ `RepoFoundCard`, `AgentSetupCard`), `NewRepositoryDoneStep`, the pure
+`projectChoice.ts` and `autoSetup.ts`, and the `useAddRepositoryFlow` state machine
+(`choose` → `setup` → `ready`, or `choose` → `created`) the page drives. The rule of the
+flow: automation does what it can and the person only checks; nothing that can be
+derived is asked, and each screen has one primary action.
 
-- **Source** — the project card, then `SourceModePicker`: three exclusive radio
-  cards (folder / GitHub / new repository; icon + title + one line, no fields).
-  Only the picked mode's details render below it — the folder path + Browse,
-  `GitHubRepoPicker` (or the not-connected notice), or `NewRepositoryForm`
-  (name checked and previewed with `sanitizeRepoName`/`repoNameError`, which
-  mirror the server's `domain.SanitizeRepoName`/`NewRepoDirName` — lower-case
-  `[a-z0-9._-]`, spaces → `-`, ≤100 chars; GitHub owner, "what will this be",
-  role from `COMPONENT_ROLES`, stack with a `<datalist>` of suggestions, notes,
-  scaffold switch, reference-doc checkboxes reusing
-  `repositoryPage.components.docs*`). The primary button follows the mode:
-  "Import" / "Create".
+- **Choose** — `SourceModePicker` first: three exclusive radio cards (folder /
+  GitHub / new repository; icon + title + one line, no fields). Only the picked
+  mode's details render below it — the folder path + Browse, `GitHubRepoPicker`
+  (or the not-connected notice), or `NewRepositoryForm` (name checked and
+  previewed with `sanitizeRepoName`/`repoNameError`, which mirror the server's
+  `domain.SanitizeRepoName`/`NewRepoDirName` — lower-case `[a-z0-9._-]`,
+  spaces → `-`, ≤100 chars; GitHub owner, "what will this be", role from
+  `COMPONENT_ROLES`, stack with a `<datalist>` of suggestions, notes, scaffold
+  switch, reference-doc checkboxes reusing `repositoryPage.components.docs*`).
+  The primary button follows the mode: "Add" / "Create".
+- **Project** — never asked up front. `deriveProjectChoice`: `?project=<id>`
+  wins; otherwise a new project named after what is being added (the folder's
+  basename, the first selected GitHub repository, the new repository's name),
+  or the existing project of that name (case-insensitive) so no duplicate is
+  made. `ProjectChoiceLine` shows it as one line ("Project: **name** (new) ·
+  Change") once the source is valid; "Change" opens a Select of existing
+  projects plus "New project…" with a name Input. A choice made there is kept
+  whatever the source becomes. `ProjectChoice` (`flow-types.ts`) is the
+  contract with `useAddRepositoryFlow`.
 - **New repository** — `createNewRepository` → `POST /v1/repositories/new`; a
   failure shows inline under the form with Retry (a project the attempt already
   created is reused, not made twice). The one exception is the server's
   partial-create 500 (`repository "<name>" was created, but … failed`): the
   name is taken, so it shows the message with a link to the project (or
-  `/projects`) instead of Retry, and Create stays disabled for that name. Success skips Scan and Review and lands
-  on `NewRepositoryDoneStep`: the setup task (`/board?task=<id>`), "Open
-  repository", "Open project".
-- **Scan** — each `ScanRepoRow` reports a `ScanOutcome` (`pending`,
+  `/projects`) instead of Retry, and Create stays disabled for that name.
+  Success lands on `NewRepositoryDoneStep`: the setup task
+  (`/board?task=<id>`), "Open repository", "Open project".
+- **Setting up** — each `ScanRepoRow` reports a `ScanOutcome` (`pending`,
   `succeeded`, `failed`, `not_started` — no scan after 20s, `slow` — still
   running after 5 min; both timeouts are props for tests). Anything but
-  `pending` is settled and a failed scan says the repo can go on unanalyzed.
-  "Continue without waiting" leaves while scans still run server-side.
-- **Review** — a `RepoReviewCard` only for repos whose scan succeeded; every
-  other repo gets one line (not analyzed / still running / still importing /
-  import failed). Finish waits only for those cards' models (a model that
-  fails to load counts), so it never dead-ends.
+  `pending` is settled, and `SetupStep` moves to Ready by itself once every row
+  is — except when every import failed, where it stays so Retry is reachable.
+  "Continue without waiting" leaves while scans still run server-side. A scan
+  that succeeds calls `startFreeSetupSteps` once per repository: every
+  readiness step with `action: "run"` that is `todo`/`unknown` (the code
+  index; never `scan`, never a `task` step — those spend the person's tokens);
+  errors are dropped, the step stays on the repository page.
+- **Ready** — "{names} added to {project}", then a `RepoFoundCard` per
+  repository whose scan succeeded: components (role badge + stack), "N checks
+  (M required)", resource and link counts. Medium-confidence values are not
+  questions: they sit in a folded "N guesses you may want to check" accordion
+  holding the shared `ReviewList`, and the detected value stands if nobody
+  opens it. Every other repository gets one line (not analyzed / still running
+  / still importing / import failed). `AgentSetupCard` is the one optional
+  decision: it lists the open `task` steps of the analyzed repositories'
+  `run_all` plans and "Finish setup with agents" calls `runReadinessAll` per
+  repository with a task count read right before the call (a 409 plan-changed
+  re-reads once), then says how many tasks were opened; with no open task step
+  it is not rendered. "Open repository" / "Open project" work from the first
+  render.
 
 `components/projects/model/` — shared molecules reading `RepositoryModel`/
 `ProjectDetail` shapes, used across hub/repository/add: `ConfidenceBadge`,

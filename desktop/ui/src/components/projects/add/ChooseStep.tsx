@@ -1,4 +1,4 @@
-import { Folder, FolderOpen, GitBranch, Loader2 } from "lucide-react";
+import { FolderOpen, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -12,15 +12,15 @@ import {
   sanitizeRepoName,
   toNewRepositoryInput,
 } from "@/components/projects/add/NewRepositoryForm";
+import { ProjectChoiceLine } from "@/components/projects/add/ProjectChoiceLine";
 import { SourceModePicker } from "@/components/projects/add/SourceModePicker";
 import type { NewRepositoryInput, ProjectChoice, SourceMode, SourceSelection } from "@/components/projects/add/flow-types";
+import { deriveProjectChoice, folderBasename } from "@/components/projects/add/projectChoice";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useI18n } from "@/hooks/useI18n";
 import { desktopRunner } from "@/lib/desktop-bridge";
 import { exampleFolderPath, isWindowsPlatform } from "@/lib/platform";
@@ -29,6 +29,8 @@ import { exampleFolderPath, isWindowsPlatform } from "@/lib/platform";
 // failed a later step: the name is taken now, so Retry would only collide.
 const PARTIAL_CREATE = /^repository ".*?" was created, but /;
 
+const FOLDER_INPUT_ID = "add-repository-folder";
+
 // "owner/name", lower-cased, of a github.com remote (https or ssh); "" for any
 // other remote. Same-named repositories of different owners are different.
 export function githubFullName(remoteUrl: string | undefined): string {
@@ -36,26 +38,27 @@ export function githubFullName(remoteUrl: string | undefined): string {
   return m ? `${m[1]}/${m[2]}`.toLowerCase() : "";
 }
 
-interface SourceStepProps {
+function normalized(choice: ProjectChoice): ProjectChoice {
+  return choice.mode === "new" ? { mode: "new", name: choice.name.trim() } : choice;
+}
+
+interface ChooseStepProps {
   initialProjectId?: string;
-  onScan: (choice: ProjectChoice, selection: SourceSelection) => Promise<void>;
+  onImport: (choice: ProjectChoice, selection: SourceSelection) => Promise<void>;
   onCreate: (choice: ProjectChoice, input: NewRepositoryInput) => Promise<void>;
-  onModeChange?: (mode: SourceMode | null) => void;
 }
 
 /**
- * Step 1: which project, then exactly one way in — a folder, GitHub, or a new
- * repository. Only the picked mode's details are shown. Folder and GitHub go
- * on to Scan; a new repository has no code to scan, so it is created here
- * and the flow jumps straight to Done.
+ * The one screen that asks anything: a folder, GitHub, or a new repository,
+ * and only the picked one's details. The project is worked out from what is
+ * being added (`deriveProjectChoice`) and shown as a line the person may
+ * change; once they do, their choice is kept whatever the source becomes.
  */
-export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }: SourceStepProps) {
+export function ChooseStep({ initialProjectId, onImport, onCreate }: ChooseStepProps) {
   const { t } = useI18n();
 
-  const [projects, setProjects] = useState<InitiativeProject[]>([]);
-  const [projectMode, setProjectMode] = useState<"existing" | "new">("existing");
-  const [existingProjectId, setExistingProjectId] = useState(initialProjectId ?? "");
-  const [newProjectName, setNewProjectName] = useState("");
+  const [projects, setProjects] = useState<InitiativeProject[] | null>(null);
+  const [manualChoice, setManualChoice] = useState<ProjectChoice | null>(null);
 
   const [sourceMode, setSourceMode] = useState<SourceMode | null>(null);
 
@@ -80,15 +83,8 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
   useEffect(() => {
     api
       .listInitiativeProjects()
-      .then((d) => {
-        const list = d.projects ?? [];
-        setProjects(list);
-        if (!initialProjectId && list.length === 0) setProjectMode("new");
-      })
-      .catch(() => {});
-    // Only ever read once: the ?project= preselection is a starting point,
-    // not a value this step re-syncs to on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      .then((d) => setProjects(d.projects ?? []))
+      .catch(() => setProjects([]));
   }, []);
 
   useEffect(() => {
@@ -135,10 +131,6 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
       .finally(() => setOwnerReposLoading(false));
   }, [owner]);
 
-  useEffect(() => {
-    onModeChange?.(sourceMode);
-  }, [sourceMode, onModeChange]);
-
   const toggleGithub = (name: string) => {
     setSelectedGithub((prev) => {
       const next = new Set(prev);
@@ -148,7 +140,6 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
     });
   };
 
-  const projectValid = projectMode === "existing" ? existingProjectId !== "" : newProjectName.trim() !== "";
   const sourceValid =
     sourceMode === "folder"
       ? folderPath.trim() !== ""
@@ -157,17 +148,22 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
         : sourceMode === "new"
           ? repoNameError(draft.name) === null
           : false;
+  const sourceName =
+    sourceMode === "folder"
+      ? folderBasename(folderPath)
+      : sourceMode === "github"
+        ? ([...selectedGithub][0] ?? "")
+        : sourceMode === "new"
+          ? sanitizeRepoName(draft.name)
+          : "";
+
+  const derivedChoice = projects ? deriveProjectChoice(sourceName, projects, initialProjectId) : null;
+  const projectChoice = manualChoice ?? derivedChoice;
+  const projectValid =
+    projectChoice !== null &&
+    (projectChoice.mode === "existing" ? projectChoice.projectId !== "" : projectChoice.name.trim() !== "");
   const nameTaken = sourceMode === "new" && createError?.partial === true && createError.name === sanitizeRepoName(draft.name);
   const canSubmit = projectValid && sourceValid && !submitting && !nameTaken;
-
-  const projectChoice = (): ProjectChoice =>
-    projectMode === "existing"
-      ? {
-          mode: "existing",
-          projectId: existingProjectId,
-          projectName: projects.find((p) => p.id === existingProjectId)?.name ?? "",
-        }
-      : { mode: "new", name: newProjectName.trim() };
 
   const handleBrowse = async () => {
     if (!runner?.chooseDirectory) return;
@@ -182,7 +178,7 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
     }
   };
 
-  const handleImport = async () => {
+  const handleImport = async (choice: ProjectChoice) => {
     const selection: SourceSelection =
       sourceMode === "github"
         ? {
@@ -197,17 +193,17 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
           }
         : { github: null, folderPath };
     try {
-      await onScan(projectChoice(), selection);
+      await onImport(choice, selection);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("addRepository.source.newProjectFailed"));
     }
   };
 
-  const handleCreate = async () => {
+  const handleCreate = async (choice: ProjectChoice) => {
     setCreateError(null);
     const input = toNewRepositoryInput(draft);
     try {
-      await onCreate(projectChoice(), input);
+      await onCreate(choice, input);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       setCreateError({ message, partial: PARTIAL_CREATE.test(message), name: input.name });
@@ -215,11 +211,12 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
   };
 
   const handleSubmit = async () => {
-    if (!canSubmit) return;
+    if (!canSubmit || !projectChoice) return;
+    const choice = normalized(projectChoice);
     setSubmitting(true);
     try {
-      if (sourceMode === "new") await handleCreate();
-      else await handleImport();
+      if (sourceMode === "new") await handleCreate(choice);
+      else await handleImport(choice);
     } finally {
       setSubmitting(false);
     }
@@ -231,74 +228,20 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
         ? t("addRepository.source.creating")
         : t("addRepository.source.createButton")
       : sourceMode === "github" && selectedGithub.size > 1
-        ? t("addRepository.source.importCountButton", { count: selectedGithub.size })
-        : t("addRepository.source.importButton");
+        ? t("addRepository.source.addCountButton", { count: selectedGithub.size })
+        : t("addRepository.source.addButton");
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardContent className="space-y-3 pt-6">
-          <CardTitle className="text-body">{t("addRepository.source.heading")}</CardTitle>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            <Tabs
-              value={projectMode}
-              onValueChange={(v) => setProjectMode(v as "existing" | "new")}
-              variant="pill"
-              className="w-fit shrink-0"
-            >
-              <TabsList>
-                <TabsTrigger value="existing">{t("addRepository.source.existingProject")}</TabsTrigger>
-                <TabsTrigger value="new">{t("addRepository.source.newProject")}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <div className="flex-1">
-              {projectMode === "existing" ? (
-                <Select value={existingProjectId} onValueChange={setExistingProjectId}>
-                  <SelectTrigger aria-label={t("addRepository.source.existingProjectLabel")}>
-                    <SelectValue placeholder={t("addRepository.source.existingProjectPlaceholder")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projects.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Input
-                  value={newProjectName}
-                  onChange={(e) => setNewProjectName(e.target.value)}
-                  placeholder={t("addRepository.source.newProjectPlaceholder")}
-                  aria-label={t("addRepository.source.newProjectLabel")}
-                />
-              )}
-            </div>
-          </div>
-          {projectMode === "new" && (
-            <p className="text-caption text-muted-foreground">{t("addRepository.source.newProjectHint")}</p>
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="space-y-2">
-        <h2 className="text-body font-semibold">{t("addRepository.source.modeHeading")}</h2>
-        <SourceModePicker value={sourceMode} onChange={setSourceMode} disabled={submitting} />
-      </div>
+      <SourceModePicker value={sourceMode} onChange={setSourceMode} disabled={submitting} />
 
       {sourceMode === "folder" && (
         <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Folder className="h-4 w-4 text-muted-foreground" aria-hidden />
-              <CardTitle>{t("addRepository.source.folderTitle")}</CardTitle>
-            </div>
-            <CardDescription>{t("addRepository.source.folderDescription")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <Label>{t("addRepository.source.folderPathLabel")}</Label>
+          <CardContent className="space-y-2 pt-6">
+            <Label htmlFor={FOLDER_INPUT_ID}>{t("addRepository.source.folderPathLabel")}</Label>
             <div className="flex gap-2">
               <Input
+                id={FOLDER_INPUT_ID}
                 value={folderPath}
                 onChange={(e) => setFolderPath(e.target.value)}
                 placeholder={isWindowsPlatform() ? exampleFolderPath() : t("addRepository.source.folderPathPlaceholder")}
@@ -311,20 +254,14 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
                 </Button>
               )}
             </div>
+            <p className="text-caption text-muted-foreground">{t("addRepository.source.folderHint")}</p>
           </CardContent>
         </Card>
       )}
 
       {sourceMode === "github" && (
         <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <GitBranch className="h-4 w-4 text-muted-foreground" aria-hidden />
-              <CardTitle>{t("addRepository.source.githubTitle")}</CardTitle>
-            </div>
-            <CardDescription>{t("addRepository.source.githubDescription")}</CardDescription>
-          </CardHeader>
-          <CardContent>
+          <CardContent className="pt-6">
             {githubConnected === false ? (
               <Notice variant="info" title={t("addRepository.source.githubNotConnectedTitle")}>
                 <p>{t("addRepository.source.githubNotConnectedBody")}</p>
@@ -351,8 +288,14 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
 
       {sourceMode === "new" && <NewRepositoryForm value={draft} onChange={setDraft} owners={owners} disabled={submitting} />}
 
-      {(sourceMode === "folder" || sourceMode === "github") && (
-        <p className="text-caption text-muted-foreground">{t("addRepository.source.importHint")}</p>
+      {sourceValid && projectChoice && projects && (
+        <ProjectChoiceLine
+          choice={projectChoice}
+          projects={projects}
+          suggestedName={sourceName}
+          onChange={setManualChoice}
+          disabled={submitting}
+        />
       )}
 
       {sourceMode === "new" && createError && !createError.partial && (
@@ -368,8 +311,8 @@ export function SourceStep({ initialProjectId, onScan, onCreate, onModeChange }:
         <Notice variant="warning" title={t("addRepository.newRepo.partialTitle")}>
           <p>{createError.message}</p>
           <Button size="sm" variant="outline" className="mt-2" asChild>
-            {projectMode === "existing" && existingProjectId ? (
-              <Link to={`/projects/${existingProjectId}`}>{t("addRepository.newRepo.openProject")}</Link>
+            {projectChoice?.mode === "existing" && projectChoice.projectId ? (
+              <Link to={`/projects/${projectChoice.projectId}`}>{t("addRepository.newRepo.openProject")}</Link>
             ) : (
               <Link to="/projects">{t("addRepository.newRepo.openProjects")}</Link>
             )}
