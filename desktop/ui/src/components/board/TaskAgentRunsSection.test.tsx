@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Agent, BoardTask, TaskAgentRun } from "@/api";
 import { TaskAgentRunsSection } from "@/components/board/TaskAgentRunsSection";
 import { I18nProvider } from "@/hooks/useI18n";
+import type { DesktopRunActivityPage, TaskTrooperDesktopHost } from "@/lib/desktop-bridge";
+import { setRunsOnMemberComputers } from "@/lib/runLocation";
 
 vi.mock("@/hooks/useRunActivity", () => ({
   useRunActivity: (runId: string | null, _enabled: boolean, status?: string | null) => ({
@@ -110,5 +112,77 @@ describe("TaskAgentRunsSection", () => {
   it("explains an empty list", () => {
     renderSection([]);
     expect(screen.getByText("No agent runs for this task yet.")).toBeInTheDocument();
+  });
+});
+
+describe("TaskAgentRunsSection, a run carried out on a member's computer", () => {
+  const LOCAL = "Live from this computer. Teammates see the result when the run ends.";
+  const ELSEWHERE = "Running on another computer. Its steps show there; the result lands here when it ends.";
+
+  function accountShell(page: Partial<DesktopRunActivityPage>) {
+    const runActivity = vi.fn().mockResolvedValue({ steps: [], last: 0, live: false, known: false, ...page });
+    window.__tasktrooperDesktop = { mode: "account", runner: { runActivity } } as unknown as TaskTrooperDesktopHost;
+    return runActivity;
+  }
+
+  afterEach(() => {
+    delete window.__tasktrooperDesktop;
+    setRunsOnMemberComputers(null);
+  });
+
+  it("shows the steps this computer holds of its own running run", async () => {
+    const runActivity = accountShell({
+      known: true,
+      live: true,
+      last: 1,
+      steps: [{ seq: 1, id: "s1", run_id: "mine", step_type: "assistant_message", payload: { content: "said on this computer" }, created_at: "2026-01-01T10:00:01Z" }],
+    });
+    renderSection([run({ id: "mine", status: "running" })]);
+    expect(await screen.findByText("said on this computer")).toBeInTheDocument();
+    expect(screen.getByText(LOCAL)).toBeInTheDocument();
+    expect(screen.queryByText("Queued, not started yet")).not.toBeInTheDocument();
+    expect(runActivity).toHaveBeenCalledWith({ runId: "mine", afterSeq: 0 });
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+  });
+
+  it("says a run this computer holds has not written a step yet", async () => {
+    accountShell({ known: true, live: true });
+    renderSection([run({ id: "mine", status: "running" })]);
+    expect(await screen.findByText(LOCAL)).toBeInTheDocument();
+    expect(screen.getAllByText("Starting…").length).toBeGreaterThan(0);
+  });
+
+  it("says a running run is on another computer when this one holds nothing of it", async () => {
+    accountShell({ known: false });
+    renderSection([run({ id: "theirs", status: "running" })]);
+    expect(await screen.findByText(ELSEWHERE)).toBeInTheDocument();
+    expect(screen.queryByText("Queued, not started yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(LOCAL)).not.toBeInTheDocument();
+  });
+
+  it("says so in a browser of an edition that runs on its members' computers, and for a run that ended", () => {
+    setRunsOnMemberComputers(true);
+    const { unmount } = renderSection([run({ id: "theirs", status: "running" })]);
+    expect(screen.getByText(ELSEWHERE)).toBeInTheDocument();
+    unmount();
+    renderSection([run({ id: "theirs", status: "completed" })]);
+    expect(screen.getByText("This run's steps were shown only on the computer that ran it.")).toBeInTheDocument();
+  });
+
+  it("keeps Queued for a run that has not started, and asks this computer nothing about it", () => {
+    const runActivity = accountShell({ known: true, live: true });
+    renderSection([run({ id: "p", status: "pending" })]);
+    expect(screen.getByText("Queued, not started yet")).toBeInTheDocument();
+    expect(runActivity).not.toHaveBeenCalled();
+  });
+
+  it("leaves the local edition as it was: a run about to start is queued, and the server's steps are the ones shown", () => {
+    const { unmount } = renderSection([run({ id: "soon", status: "running" })]);
+    expect(screen.getByText("Queued, not started yet")).toBeInTheDocument();
+    unmount();
+    const runActivity = accountShell({ known: true, live: true });
+    renderSection([run({ id: "live", session_run_id: "sr-live", status: "running" })]);
+    expect(screen.getByText("said in sr-live")).toBeInTheDocument();
+    expect(runActivity).not.toHaveBeenCalled();
   });
 });

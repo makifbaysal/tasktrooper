@@ -100,6 +100,7 @@ func (s *session) carryOut(ctx context.Context) *localrun.FinishRequest {
 	client := s.svc.cfg.Runner
 	client.SetGitHubTokenSource(s.svc.gitHubToken)
 	ctx = withSession(ctx, s)
+	s.svc.activity.begin(s.run.held.Offer.RunID, s.secrets)
 	s.svc.devices.start(ctx)
 	s.phones = s.deviceTools(ctx)
 	// At once when the run is stopped or the app closes: its CLI may take a
@@ -126,7 +127,7 @@ func (s *session) carryOut(ctx context.Context) *localrun.FinishRequest {
 	cfg := s.svc.cfg.Settings
 	r := board.NewRunner(board.RunnerDeps{
 		AgentLoop: agent.NewHostRouter(ex), Catalog: catalog{b: s.b}, Runs: runStore{s: s},
-		Repositories: repositories{s.b.Repository}, LLM: s.svc.cfg.LLM,
+		Repositories: repositories{s.b.Repository}, LLM: s.svc.cfg.LLM, ActivityStore: s.svc.activity,
 		Budget: appcontext.Budget{
 			MaxTokens: cfg.Context.MaxTokens, ReserveOutput: cfg.Context.ReserveOutput,
 			SummarizeThreshold: cfg.Context.SummarizeThreshold, KeepRecentMessages: cfg.Context.KeepRecentMessages,
@@ -161,6 +162,14 @@ func (s *session) carryOut(ctx context.Context) *localrun.FinishRequest {
 	time.Sleep(usageSettle) // the meter records in the background
 
 	return s.ended()
+}
+
+// secrets is what the run alone holds, kept out of the steps this computer
+// shows of it.
+func (s *session) secrets() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return []string{s.run.token, s.claim.GitHubToken, s.token}
 }
 
 // ended is the run's result; nil when it has none yet.

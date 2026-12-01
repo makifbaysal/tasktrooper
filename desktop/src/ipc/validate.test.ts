@@ -13,6 +13,7 @@ import {
   validateOverrides,
   validatePreferences,
   validateRestartChild,
+  validateRunActivity,
   validatePairRequest,
   validateReveal,
   validateSettingsPatch,
@@ -246,6 +247,19 @@ describe("account mode", () => {
     expect(validateSignIn({ origin: "https://acme.example" })).toEqual({ origin: "https://acme.example" });
     expect(() => validateSignIn({ origin: "https://acme.example/x?y" })).toThrow(ValidationError);
     expect(() => validateSignIn({ origin: 42 })).toThrow(ValidationError);
+  });
+
+  it("takes a run's activity by its id alone", () => {
+    const runId = "0b1f6a52-7c1e-4a5b-9a53-0d6b1a2c3d4e";
+    expect(validateRunActivity({ runId })).toEqual({ runId, afterSeq: 0 });
+    expect(validateRunActivity({ runId: runId.toUpperCase(), afterSeq: 40 })).toEqual({ runId, afterSeq: 40 });
+    for (const bad of ["", "run", `../${runId}`, `${runId}/..`, `${runId}.activity.jsonl`, `/tmp/${runId}`, `${runId}\n`, ` ${runId}`, 1, null]) {
+      expect(() => validateRunActivity({ runId: bad })).toThrow(ValidationError);
+    }
+    for (const afterSeq of [-1, 1.5, "3", Number.NaN]) {
+      expect(() => validateRunActivity({ runId, afterSeq })).toThrow(ValidationError);
+    }
+    expect(() => validateRunActivity(undefined)).toThrow(ValidationError);
   });
 
   it("checks a pairing bundle's every field before it reaches the main process", () => {

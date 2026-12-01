@@ -112,6 +112,9 @@ export const activityArea = {
     other: "Autres exécutions ({count})",
     queued: "En file d'attente, pas encore démarrée",
     noSteps: "Aucune étape enregistrée pour cette exécution pour l'instant.",
+    localLive: "En direct depuis cet ordinateur. Vos coéquipiers voient le résultat à la fin de l'exécution.",
+    runningElsewhere: "S'exécute sur un autre ordinateur. Ses étapes s'y affichent ; le résultat arrive ici à la fin.",
+    ranElsewhere: "Les étapes de cette exécution n'ont été affichées que sur l'ordinateur qui l'a exécutée.",
   },
   panel: {
     title: "Activité de l'agent",
@@ -154,5 +157,6 @@ export const activityArea = {
     llm_provider_code_quota_park: "Limite d'utilisation atteinte : tâche mise en attente",
     claude_code_result: "Échec de la session Claude Code",
     quota_resume: "Reprise après la limite d'utilisation",
+    activity_truncated: "Trop d'étapes à conserver : le reste n'est pas affiché",
   },
 };

@@ -11,10 +11,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RunTraceSection } from "@/components/board/RunTraceSection";
 import { useI18n } from "@/hooks/useI18n";
+import { useLocalRunActivity } from "@/hooks/useLocalRunActivity";
 import { useRunActivity } from "@/hooks/useRunActivity";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { buildActivityFeed, type FeedStatus } from "@/lib/activityFeed";
 import { LEAD_CATALOG_SLUG } from "@/lib/leadAgent";
+import { runsOnMemberComputers } from "@/lib/runLocation";
 import { formatCompact } from "@/lib/usage";
 import { formatRelativeDate } from "@/lib/utils";
 
@@ -129,19 +131,25 @@ export function TaskAgentRunsSection({
   };
 
   const sessionRunId = shown?.session_run_id ?? null;
-  const { steps, plan, isLive, loading } = useRunActivity(sessionRunId, active && !!shown, shown?.status);
+  const served = useRunActivity(sessionRunId, active && !!shown, shown?.status);
+  const liveRow = !!shown && STOPPABLE_RUN_STATUSES.has(shown.status);
+  // A run carried out on a member's computer has no steps on the server; the
+  // computer that runs it shows its own.
+  const noSession = !!shown && !sessionRunId && shown.status !== "pending";
+  const local = useLocalRunActivity(shown?.id ?? null, active && noSession, liveRow);
+  const onThisComputer = noSession && local.known;
+  const { steps, isLive } = onThisComputer ? local : served;
+  const plan = onThisComputer ? null : served.plan;
+  const loading = sessionRunId ? served.loading : local.loading;
+  const feedRunId = (onThisComputer ? shown?.id : sessionRunId) ?? "";
   const feed = useMemo(
-    () =>
-      buildActivityFeed([
-        { runId: sessionRunId ?? "", live: isLive, startedAt: shown?.created_at, steps, plan },
-      ]),
-    [sessionRunId, isLive, shown?.created_at, steps, plan],
+    () => buildActivityFeed([{ runId: feedRunId, live: isLive, startedAt: shown?.created_at, steps, plan }]),
+    [feedRunId, isLive, shown?.created_at, steps, plan],
   );
 
   const scrollRef = useRef<HTMLDivElement>(null);
   useStickToBottom(scrollRef, [steps.length, feed.current?.kind, isLive]);
 
-  const liveRow = !!shown && STOPPABLE_RUN_STATUSES.has(shown.status);
   const busy = !!shown && runActionId === shown.id;
   // A blocked task is waiting on the human, so handing it a fresh run would
   // only bounce off the server's gate.
@@ -170,9 +178,13 @@ export function TaskAgentRunsSection({
     </>
   ) : null;
 
-  const waiting = !!shown && !sessionRunId;
-  const firstLoad = !!sessionRunId && loading && steps.length === 0;
+  const waiting = !!shown && !sessionRunId && !onThisComputer;
+  const firstLoad = loading && steps.length === 0 && (!!sessionRunId || !local.known);
   const finished = !!shown && !liveRow;
+  const elsewhere = waiting && noSession && runsOnMemberComputers();
+  const waitingLine = elsewhere
+    ? t(liveRow ? "activityArea.runs.runningElsewhere" : "activityArea.runs.ranElsewhere")
+    : t(finished ? "activityArea.runs.noSteps" : "activityArea.runs.queued");
   const TokensChevron = tokensOpen ? ChevronDown : ChevronRight;
 
   return (
@@ -224,26 +236,31 @@ export function TaskAgentRunsSection({
               prUrl={task.pr_url}
               runStatus={shown.status}
             />
-          ) : waiting ? (
-            <p className="text-caption text-muted-foreground">{t("activityArea.runs.queued")}</p>
           ) : firstLoad ? (
             <Card className="space-y-2.5 p-3" aria-busy="true" aria-label={t("boardArea.components.taskDetail.runLoading")}>
               <Skeleton className="h-4 w-1/3" />
               <Skeleton className="h-8 w-full" />
               <Skeleton className="h-8 w-5/6" />
             </Card>
+          ) : waiting ? (
+            <p className="text-caption text-muted-foreground">{waitingLine}</p>
           ) : (
-            <Card className="min-w-0 p-3 shadow-none">
-              <div ref={scrollRef} className="max-h-[560px] min-w-0 overflow-y-auto pr-1">
-                <ActivityFeed
-                  feed={feed}
-                  live={isLive}
-                  agentNameMap={agentNameMap}
-                  rawSteps={steps}
-                  emptyLabel={t("activityArea.runs.noSteps")}
-                />
-              </div>
-            </Card>
+            <>
+              {onThisComputer && liveRow && (
+                <p className="text-caption text-muted-foreground">{t("activityArea.runs.localLive")}</p>
+              )}
+              <Card className="min-w-0 p-3 shadow-none">
+                <div ref={scrollRef} className="max-h-[560px] min-w-0 overflow-y-auto pr-1">
+                  <ActivityFeed
+                    feed={feed}
+                    live={isLive}
+                    agentNameMap={agentNameMap}
+                    rawSteps={steps}
+                    emptyLabel={t("activityArea.runs.noSteps")}
+                  />
+                </div>
+              </Card>
+            </>
           )}
         </div>
       )}

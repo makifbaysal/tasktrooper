@@ -112,6 +112,9 @@ export const activityArea = {
     other: "Weitere Läufe ({count})",
     queued: "In Warteschlange, noch nicht gestartet",
     noSteps: "Für diesen Lauf wurden noch keine Schritte erfasst.",
+    localLive: "Live von diesem Computer. Teammitglieder sehen das Ergebnis, wenn der Lauf endet.",
+    runningElsewhere: "Läuft auf einem anderen Computer. Die Schritte sind dort zu sehen; das Ergebnis erscheint hier, wenn der Lauf endet.",
+    ranElsewhere: "Die Schritte dieses Laufs wurden nur auf dem Computer angezeigt, der ihn ausgeführt hat.",
   },
   panel: {
     title: "Agent-Aktivität",
@@ -154,5 +157,6 @@ export const activityArea = {
     llm_provider_code_quota_park: "Nutzungslimit erreicht: Aufgabe geparkt",
     claude_code_result: "Sitzung von Claude Code fehlgeschlagen",
     quota_resume: "Nach dem Nutzungslimit fortgesetzt",
+    activity_truncated: "Zu viele Schritte zum Aufbewahren: Der Rest wird nicht angezeigt",
   },
 };

@@ -28,6 +28,7 @@ import type {
   Diagnostics,
   LogLine,
   PreflightReport,
+  RunActivityPage,
   McpServersState,
   ReflectionConsentState,
   ProviderKeysState,
@@ -68,6 +69,7 @@ import {
   validatePreferences,
   validatePreflightRequest,
   validateRestartChild,
+  validateRunActivity,
   validateRemoteAccessConfigure,
   validateRemoteAccessNgrokConnect,
   validateRemoteAccessProvider,
@@ -200,6 +202,7 @@ export interface IpcServices {
   restartRunner(): Promise<HostRunnerSnapshot>;
   wakeRunner(): void;
   runnerListening(): void;
+  runActivity(runId: string, afterSeq: number): Promise<RunActivityPage>;
 
   getSettings(): HostSettings;
   setPreferences(patch: HostPreferences): Promise<HostSettings>;
@@ -485,6 +488,11 @@ export function registerIpc(services: IpcServices, guard: SenderGuard): void {
   });
   cloud(CLOUD_CHANNELS.runnerListening, () => {
     services.runnerListening();
+  });
+  cloud(CLOUD_CHANNELS.runnerRunActivity, (payload) => {
+    if (services.accountMode() !== "account") throw new Error("A run's steps are read from this computer in account mode only.");
+    const { runId, afterSeq } = validateRunActivity(payload);
+    return services.runActivity(runId, afterSeq);
   });
 
   cloud(CLOUD_CHANNELS.settingsGet, () => services.getSettings());

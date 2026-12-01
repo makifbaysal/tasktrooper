@@ -69,6 +69,9 @@ export const activityArea = {
     other: "Other runs ({count})",
     queued: "Queued, not started yet",
     noSteps: "No steps recorded for this run yet.",
+    localLive: "Live from this computer. Teammates see the result when the run ends.",
+    runningElsewhere: "Running on another computer. Its steps show there; the result lands here when it ends.",
+    ranElsewhere: "This run's steps were shown only on the computer that ran it.",
   },
   panel: {
     title: "Agent activity",
@@ -111,6 +114,7 @@ export const activityArea = {
     llm_provider_code_quota_park: "Usage limit reached: task parked",
     claude_code_result: "Claude Code session failed",
     quota_resume: "Resumed after the usage limit",
+    activity_truncated: "Too many steps to keep: the rest are not shown",
   },
 };
 

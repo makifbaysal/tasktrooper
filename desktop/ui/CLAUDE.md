@@ -95,7 +95,11 @@ bundle locally for now with an account still signed in
 (`TemporaryLocalBanner`, the Account card's "Back to the account"). Bridge 6
 adds `account.mcp` (`list`, `set`, `remove`) and `openKeys({mcp, secretNames})`:
 this computer's own MCP servers, for the account's MCP Servers page; this
-bundle does not call them.
+bundle does not call them. Bridge 14 adds `runner.runActivity({runId,
+afterSeq?})` (optional, account mode only; `desktopRunActivity()` is null
+anywhere else): the steps of a board run this computer carries out, which the
+server never has. `hooks/useLocalRunActivity` polls it for the task drawer's
+agent runs (`.ai/frontend-components.md`, `board/TaskAgentRunsSection`).
 
 ## Locales
 
