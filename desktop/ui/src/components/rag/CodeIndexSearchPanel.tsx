@@ -227,6 +227,10 @@ export function CodeIndexSearchPanel({
         </Button>
       </div>
 
+      {index?.status === "failed" && index.error && (
+        <p className="break-words text-sm text-destructive">{index.error}</p>
+      )}
+
       {index && index.status !== "completed" && (
         <p className="text-sm text-muted-foreground">
           {t("chatArea.rag.codeSearch.indexIncomplete")}{" "}

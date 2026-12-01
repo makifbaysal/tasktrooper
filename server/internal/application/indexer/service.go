@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/makifbaysal/tasktrooper/server/internal/application/chunker"
@@ -884,12 +886,23 @@ func GitHeadSHA(root string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// storableText is content as Postgres can keep it: one file in another
+// encoding, or with a NUL in it, must not fail the index of the whole
+// repository.
+func storableText(content []byte) []byte {
+	if utf8.Valid(content) && bytes.IndexByte(content, 0) < 0 {
+		return content
+	}
+	return bytes.ReplaceAll(bytes.ToValidUTF8(content, []byte("\uFFFD")), []byte{0}, []byte(" "))
+}
+
 func (s *Service) processFile(root, relPath string) ([]domain.WorkspaceChunk, []domain.WorkspaceSymbol, []domain.WorkspaceEdge, error) {
 	content, err := workspace.ReadFileContained(root, relPath)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
+	content = storableText(content)
 	rawChunks, err := s.chunkers.Chunk(relPath, content)
 	if err != nil {
 		return nil, nil, nil, err
