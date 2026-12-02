@@ -10,8 +10,8 @@
 # release.yml's cask job refreshes version and sha256 after every release tag;
 # by hand: scripts/update-cask.sh <version> <path-to-dmg>
 cask "tasktrooper" do
-  version "0.3.22"
-  sha256 "428cf308eac5b6c335b11afa8ec962499cab608eb99b815f7f74bceb5a6fcd93"
+  version "0.3.23"
+  sha256 "2d7addd8e4f163e15799a980d9a14469eefefcd6ca79379e6735ee741d375212"
 
   url "https://github.com/makifbaysal/tasktrooper/releases/download/v#{version}/TaskTrooper-#{version}-universal.dmg"
   name "TaskTrooper"
