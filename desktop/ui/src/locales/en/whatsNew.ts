@@ -10,6 +10,15 @@ export const whatsNew = {
     help: "See what changed in the latest version of TaskTrooper.",
     open: "Show what's new",
   },
+  v0_3_23: {
+    title: "Add a project in one step, watch a run live, audience research runs on your computer",
+    items: {
+      addProject: "Adding a repository is one step: pick the source and setup runs by itself. The repository page leads with what needs you.",
+      liveSteps: "A task that runs on your computer shows its steps live in the task drawer instead of waiting as queued.",
+      audienceOnPc: "With an account, audiences, studies and reports are written on your own computer, with your own agent.",
+      toolsReady: "Agents no longer start a chat or a task without the board's tools, so the PM stops answering that a tool is out of reach.",
+    },
+  },
   v0_3_22: {
     title: "Code indexing finishes on every repository, the PM reads store reviews, macOS 13 is the minimum",
     items: {

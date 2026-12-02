@@ -8,6 +8,15 @@ export const whatsNew = {
     help: "Découvrez ce qui a changé dans la dernière version de TaskTrooper.",
     open: "Afficher les nouveautés",
   },
+  v0_3_23: {
+    title: "Ajoutez un projet en une étape, suivez une exécution en direct, l'étude d'audience tourne sur votre ordinateur",
+    items: {
+      addProject: "Ajouter un dépôt se fait en une étape : choisissez la source et la configuration se lance seule. La page du dépôt commence par ce qui vous attend.",
+      liveSteps: "Une tâche exécutée sur votre ordinateur affiche ses étapes en direct dans le panneau de la tâche, au lieu de rester en file d'attente.",
+      audienceOnPc: "Avec un compte, les audiences, les études et les rapports sont rédigés sur votre propre ordinateur, avec votre propre agent.",
+      toolsReady: "Les agents ne commencent plus une discussion ou une tâche sans les outils du tableau ; le PM ne répond plus qu'un outil est hors de portée.",
+    },
+  },
   v0_3_22: {
     title: "L'index de code aboutit sur chaque dépôt, le PM lit les avis des stores, macOS 13 au minimum",
     items: {
