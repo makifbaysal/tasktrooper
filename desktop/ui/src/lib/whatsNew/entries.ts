@@ -63,6 +63,10 @@ export const WHATS_NEW: readonly WhatsNewRecord[] = [
     version: "0.3.13",
     items: ["tunnel", "audience", "telemetry", "repoSetup", "runTrace", "reviewHistory"],
   },
+  {
+    version: "0.3.23",
+    items: ["addProject", "liveSteps", "audienceOnPc", "toolsReady"],
+  },
 ];
 
 export function normalizeVersion(version: string): string {

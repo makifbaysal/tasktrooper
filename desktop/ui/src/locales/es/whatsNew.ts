@@ -8,6 +8,15 @@ export const whatsNew = {
     help: "Mira qué ha cambiado en la última versión de TaskTrooper.",
     open: "Mostrar novedades",
   },
+  v0_3_23: {
+    title: "Añade un proyecto en un paso, sigue una ejecución en vivo, la investigación de audiencia corre en tu ordenador",
+    items: {
+      addProject: "Añadir un repositorio es un solo paso: elige el origen y la configuración se ejecuta sola. La página del repositorio empieza por lo que te necesita.",
+      liveSteps: "Una tarea que se ejecuta en tu ordenador muestra sus pasos en vivo en el panel de la tarea, en lugar de aparecer en cola.",
+      audienceOnPc: "Con una cuenta, las audiencias, los estudios y los informes se escriben en tu propio ordenador, con tu propio agente.",
+      toolsReady: "Los agentes ya no empiezan un chat o una tarea sin las herramientas del tablero; el PM deja de responder que una herramienta no está disponible.",
+    },
+  },
   v0_3_22: {
     title: "El índice de código termina en todos los repositorios, el PM lee reseñas de las tiendas, macOS 13 como mínimo",
     items: {

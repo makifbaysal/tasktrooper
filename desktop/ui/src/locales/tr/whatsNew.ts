@@ -8,6 +8,15 @@ export const whatsNew = {
     help: "TaskTrooper'ın son sürümünde nelerin değiştiğini gör.",
     open: "Yenilikleri göster",
   },
+  v0_3_23: {
+    title: "Projeyi tek adımda ekle, çalışmayı canlı izle, kitle araştırması kendi bilgisayarında",
+    items: {
+      addProject: "Depo eklemek tek adım: kaynağı seç, kurulum kendi kendine çalışsın. Depo sayfası önce senden bekleneni gösteriyor.",
+      liveSteps: "Bilgisayarında çalışan bir görev, sırada bekliyor görünmek yerine adımlarını görev çekmecesinde canlı gösteriyor.",
+      audienceOnPc: "Hesapla kullanırken kitleler, çalışmalar ve raporlar kendi bilgisayarında, kendi ajanınla yazılıyor.",
+      toolsReady: "Ajanlar artık bir sohbete ya da göreve panonun araçları olmadan başlamıyor; PM bir araca erişemediğini söylemeyi bırakıyor.",
+    },
+  },
   v0_3_22: {
     title: "Kod indeksi her depoda tamamlanıyor, PM mağaza yorumlarını okuyor, en düşük sürüm macOS 13",
     items: {
