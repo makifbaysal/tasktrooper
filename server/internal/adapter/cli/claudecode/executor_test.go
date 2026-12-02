@@ -201,6 +201,8 @@ func TestExecuteScrubsTheChildEnvironment(t *testing.T) {
 	assert.Contains(t, env, "CLAUDE_CONFIG_DIR=/home/agent/.claude", "the CLI's own config location has to survive")
 	assert.Contains(t, env, "PATH=", "a child with no PATH cannot run a single build command")
 	assert.Contains(t, env, "HOME=", "the CLI reads its subscription credentials out of HOME")
+	assert.Contains(t, env, "MCP_CONNECTION_NONBLOCKING=false",
+		"a session that starts while the board's tool server is still connecting has the built-in tools only")
 }
 
 // A usage limit is a park, not a failure: it comes back as a typed error the

@@ -15,7 +15,7 @@ func TestALocalCLIRunIsMarkedAndHasNoGitHubLogin(t *testing.T) {
 	t.Setenv("GH_CONFIG_DIR", "/home/person/gh")
 	cfg, st := localConfig(t)
 	cfg.claudeBin = filepath.Join(t.TempDir(), "claude")
-	script := "#!/bin/sh\necho \"mark=$TASKTROOPER_AGENT_RUN token=$GH_TOKEN config=$GH_CONFIG_DIR.\"\n"
+	script := "#!/bin/sh\necho \"mark=$TASKTROOPER_AGENT_RUN token=$GH_TOKEN config=$GH_CONFIG_DIR. wait=$MCP_CONNECTION_NONBLOCKING.\"\n"
 	if err := os.WriteFile(cfg.claudeBin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -28,5 +28,10 @@ func TestALocalCLIRunIsMarkedAndHasNoGitHubLogin(t *testing.T) {
 	out := f.answer("c-env").rest(t)
 	if want := "mark=1 token= config=" + hiddenGitHubConfig + "."; !strings.Contains(out, want) {
 		t.Fatalf("the session's environment was not %q: %s", want, out)
+	}
+	// The session waits for its tool server: one that starts while the server
+	// is still connecting has the built-in tools only.
+	if want := "wait=false."; !strings.Contains(out, want) {
+		t.Fatalf("the session does not wait for its tool server (%q): %s", want, out)
 	}
 }

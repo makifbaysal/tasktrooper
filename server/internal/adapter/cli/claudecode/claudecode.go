@@ -767,8 +767,12 @@ func flattenHistory(history []domain.Message) (systemPrompt, promptText string) 
 // refuses to start without Git Bash and finds one only in the default install
 // locations unless CLAUDE_CODE_GIT_BASH_PATH names it, so when the user has
 // not set that, the Git Bash run_terminal found on this host is named for it.
+//
+// mcpWaitVar is the runner's (desktop/runner/mcp.go): the CLI connects its
+// tool servers before the session starts, instead of starting with the
+// board's server still "pending" and the model offered the built-ins only.
 func claudeChildEnv(ctx context.Context) []string {
-	env := core.ChildEnv(ctx, true, claudeEnvPassthrough)
+	env := append(core.ChildEnv(ctx, true, claudeEnvPassthrough), mcpWaitVar)
 	if runtime.GOOS == "windows" && os.Getenv("CLAUDE_CODE_GIT_BASH_PATH") == "" {
 		if sh := hostshell.Default(); sh.Name == hostshell.GitBashName {
 			env = append(env, "CLAUDE_CODE_GIT_BASH_PATH="+sh.Path)
@@ -776,6 +780,8 @@ func claudeChildEnv(ctx context.Context) []string {
 	}
 	return env
 }
+
+const mcpWaitVar = "MCP_CONNECTION_NONBLOCKING=false"
 
 var claudeEnvPassthrough = []string{
 	"CLAUDE_CONFIG_DIR",
