@@ -587,7 +587,7 @@ func spawnClaude(ctx context.Context, c *call, dir string, args []string, prompt
 	// control plane sent wins over an inherited one deterministically instead of
 	// depending on what a given libc does with a duplicate. What may be in it at
 	// all is checkEnv's business, not this function's.
-	cmd.Env = agentEnv(env)
+	cmd.Env = append(agentEnv(env), mcpWaitVar)
 	if hasNoNativeTool(args) {
 		cmd.Env = noToolEnv()
 	}

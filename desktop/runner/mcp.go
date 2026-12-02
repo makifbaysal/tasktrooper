@@ -66,6 +66,12 @@ const mcpFileName = "mcp.json"
 // the built-in surface and ignores these outright.
 const mcpToolPrefix = "mcp__"
 
+// mcpWaitVar makes the CLI connect its tool servers before the session
+// starts. Left to its default, a CLI that connects in the background can start
+// with TaskTrooper's server still "pending": the model is then offered the
+// built-in tools only and answers that the board's tools are out of reach.
+const mcpWaitVar = "MCP_CONNECTION_NONBLOCKING=false"
+
 // mcpServerName is the grammar for `server_name`. It becomes a JSON object key
 // in a file the CLI parses and the middle of every tool name the model is
 // asked to call (`mcp__<server_name>__<tool>`), so it is a plain identifier and
