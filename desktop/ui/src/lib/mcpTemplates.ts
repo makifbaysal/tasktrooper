@@ -100,6 +100,20 @@ export const MCP_TEMPLATES: MCPTemplate[] = [
     env_schema: [{ key: "Authorization", label: "Bearer Token", secret: true }],
   },
   {
+    // Floo's server is remote, so there is nothing to install.
+    id: "floo",
+    label: "Floo",
+    description: "Build and run production web apps: hosting, Postgres, auth, scheduled jobs and storage",
+    enabled: false,
+    transport: "http",
+    url: "https://api.getfloo.com/mcp",
+    headers: { Authorization: "Bearer ${FLOO_KEY}" },
+    secret_fields: ["header:Authorization"],
+    env_schema: [
+      { key: "Authorization", label: "Floo API Key", secret: true, placeholder: "Bearer <your Floo API key>" },
+    ],
+  },
+  {
     id: "browser",
     label: "Browser",
     description: "Browser automation",
