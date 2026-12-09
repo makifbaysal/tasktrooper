@@ -109,6 +109,15 @@ func coreMCPTemplates() []MCPTemplate {
 			},
 		},
 		{
+			// Floo's server is remote, so there is nothing to install.
+			ID: "floo", Label: "Floo", Description: "Build and run production web apps: hosting, Postgres, auth, scheduled jobs and storage",
+			Enabled: false, Transport: "http", URL: "https://api.getfloo.com/mcp",
+			Headers: map[string]string{"Authorization": "Bearer ${FLOO_KEY}"},
+			ConfigFields: []MCPConfigField{
+				{Key: "Authorization", Location: "headers", Secret: true, Required: true, Description: "Authorization header, e.g. Bearer <your Floo API key>"},
+			},
+		},
+		{
 			ID: "browser", Label: "Browser", Description: "Browser automation",
 			Enabled: true, Transport: "stdio", Command: "npx",
 			Args: []string{"-y", "@browsermcp/mcp@latest"},

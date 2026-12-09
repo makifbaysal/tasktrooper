@@ -42,7 +42,7 @@ and security](data-and-security.md) for what that guard covers.
 
 ## Templates
 
-Twenty templates ship with the app, each pre-filling the transport, command or
+Twenty-one templates ship with the app, each pre-filling the transport, command or
 URL and naming which fields are secrets:
 
 | Template | Transport | What it needs |
@@ -54,6 +54,7 @@ URL and naming which fields are secrets:
 | PostgreSQL | stdio | A connection URL |
 | Slack | stdio | `SLACK_BOT_TOKEN`, `SLACK_TEAM_ID` |
 | Hugging Face | http | A bearer token, sent as the `Authorization` header |
+| Floo | http | A Floo API key, sent as the `Authorization` header to Floo's hosted server |
 | Browser | stdio | Nothing — enabled by default |
 | Unity (MCP for Unity) | stdio | uv, the [MCP for Unity](https://github.com/CoplayDev/unity-mcp) package added to the project, and the editor open |
 | Godot (Godot AI) | stdio | uv, the [Godot AI](https://github.com/hi-godot/godot-ai) addon enabled in the project at the same version as the pinned server, and the editor open |
